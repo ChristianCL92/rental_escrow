@@ -1,7 +1,10 @@
 import { WalletAdapterNetwork } from "@solana/wallet-adapter-base";
 import { Keypair } from "@solana/web3.js";
 import { USDC_DECIMALS } from "@/lib/booking/escrow";
-import { SOLANA_NETWORK } from "@/lib/solana/network";
+import { DEMO_SOL_LAMPORTS, DEMO_USDC_UNITS } from "@/lib/demo-wallet/amounts";
+import { DEVNET_GENESIS_HASH, SOLANA_NETWORK } from "@/lib/solana/network";
+
+export { DEMO_SOL_LAMPORTS, DEMO_USDC_UNITS, DEVNET_GENESIS_HASH };
 
 /**
  * Settings for funding demo wallets. The amounts and caps are code
@@ -9,19 +12,8 @@ import { SOLANA_NETWORK } from "@/lib/solana/network";
  * come from the server environment.
  */
 
-/** Devnet's genesis hash: the RPC must answer with it before any funding. */
-export const DEVNET_GENESIS_HASH =
-  "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
-
 /** Real USDC on mainnet. The route never sends it. */
 export const MAINNET_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-
-/** 0.03 devnet SOL: five bookings held at once plus fees to spare. */
-export const DEMO_SOL_LAMPORTS = 30_000_000;
-
-/** 500 test USDC, in the mint's smallest units. */
-export const DEMO_USDC_UNITS =
-  BigInt(500) * BigInt(10) ** BigInt(USDC_DECIMALS);
 
 /** New demo wallets per IP per 24 hours. */
 export const DEMO_PER_IP_DAILY = 3;

@@ -193,11 +193,16 @@ const statusOf = (error: unknown): number | undefined => {
 export interface BookingErrorContext {
   stage: BookingStage;
   totalUsdc?: number;
+  /**
+   * The El Solar demo wallet is connected: it has no wallet app to cancel
+   * in, holds test money only and is never topped up.
+   */
+  demoWallet?: boolean;
 }
 
 export const describeBookingError = (
   error: unknown,
-  { stage, totalUsdc }: BookingErrorContext,
+  { stage, totalUsdc, demoWallet = false }: BookingErrorContext,
 ): FriendlyError => {
   const detail = errorDetail(error);
   const text = detail;
@@ -232,6 +237,22 @@ export const describeBookingError = (
     };
   }
 
+  if (isRejected(error, text) && demoWallet) {
+    return stage === "payment"
+      ? {
+          title: "You cancelled the payment - no test USDC was charged",
+          message:
+            "Only a tiny test SOL network fee for setting up the escrow account was used. Your dates are released, so you can try again whenever you are ready.",
+          detail,
+        }
+      : {
+          title: "You cancelled the payment - nothing was charged",
+          message:
+            "Your dates are released. Book again whenever you are ready.",
+          detail,
+        };
+  }
+
   if (isRejected(error, text)) {
     if (stage === "signing") {
       return {
@@ -254,6 +275,27 @@ export const describeBookingError = (
             "Your dates are released. Book again whenever you are ready.",
           detail,
         };
+  }
+
+  if (isMissingSol(text) && demoWallet) {
+    return {
+      title: "This demo wallet is out of test SOL",
+      message:
+        "Demo wallets get a fixed amount of test money, with no top-ups. Cancel a booking in My Bookings to get its test SOL back, or forget this demo wallet and start a new one. No test USDC was charged.",
+      detail,
+      action: "my-bookings",
+    };
+  }
+
+  if (isMissingUsdc(text) && demoWallet) {
+    return {
+      title: "Not enough test USDC in this demo wallet",
+      message: `${
+        totalUsdc ? `This stay costs ${formatUsdc(totalUsdc)}. ` : ""
+      }Demo wallets hold a fixed amount of test USDC, with no top-ups. Cancel a booking in My Bookings to get its test USDC back, or pick a shorter stay. No test USDC was charged.`,
+      detail,
+      action: "my-bookings",
+    };
   }
 
   if (isMissingSol(text)) {
@@ -280,8 +322,9 @@ export const describeBookingError = (
   if (status === 401) {
     return {
       title: "We couldn't verify your signature",
-      message:
-        "Nothing was charged. Try again and sign the request in your wallet.",
+      message: demoWallet
+        ? "Nothing was charged. Please try again."
+        : "Nothing was charged. Try again and sign the request in your wallet.",
       detail,
     };
   }
@@ -367,8 +410,20 @@ export const describeExpiredPayment = (detail: string): FriendlyError => ({
 });
 
 /** Plain-language errors for cancelling a booking on My Bookings. */
-export const describeCancelError = (error: unknown): FriendlyError => {
+export const describeCancelError = (
+  error: unknown,
+  { demoWallet = false }: { demoWallet?: boolean } = {},
+): FriendlyError => {
   const detail = errorDetail(error);
+
+  if (isRejected(error, detail) && demoWallet) {
+    return {
+      title: "You kept your booking - nothing changed",
+      message:
+        "Your booking is still active and your test USDC is still in escrow.",
+      detail,
+    };
+  }
 
   if (isSigningUnsupported(error)) {
     return signingUnsupported(
@@ -390,6 +445,15 @@ export const describeCancelError = (error: unknown): FriendlyError => {
       title: "This booking can no longer be cancelled",
       message:
         "Free cancellation ends at check-in. From then on the host can collect the payment.",
+      detail,
+    };
+  }
+
+  if (isMissingSol(detail) && demoWallet) {
+    return {
+      title: "This demo wallet is out of test SOL",
+      message:
+        "Demo wallets get a fixed amount of test money, with no top-ups, and this one has too little test SOL left for the network fee. Your booking is still active and your test USDC is still in escrow.",
       detail,
     };
   }

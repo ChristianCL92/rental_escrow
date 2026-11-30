@@ -33,6 +33,8 @@ interface GuestBookingProps extends BookingProps {
   /** Only set on the card whose cancellation failed. */
   cancelError: Error | null;
   cancelReset: () => void;
+  /** The demo wallet is connected: refunds are confirmed in the app. */
+  demoWallet?: boolean;
 }
 
 const StatusBadge = ({ booking, now }: BookingProps) => {
@@ -72,6 +74,7 @@ const GuestBookingCard = ({
   cancelingId,
   cancelError,
   cancelReset,
+  demoWallet = false,
 }: GuestBookingProps) => {
   const pricePerNight = getPriceByApartmentId(booking.apartmentId);
   const nights = booking.amount / pricePerNight;
@@ -132,7 +135,7 @@ const GuestBookingCard = ({
         {cancelError && (
           <BookingErrorAlert
             className="mt-4"
-            error={describeCancelError(cancelError)}
+            error={describeCancelError(cancelError, { demoWallet })}
             onDismiss={cancelReset}
           />
         )}

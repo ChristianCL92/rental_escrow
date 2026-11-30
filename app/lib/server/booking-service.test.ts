@@ -55,6 +55,99 @@ const confirmedBooking = async (env: Env, who = guest, stay: Stay = STAY) => {
   return { bookingId, txSignature };
 };
 
+describe("demo wallet stay limits (POST /api/bookings)", () => {
+  // NOW is 2026-11-23, so 90 days ahead is 2027-02-21.
+  const LONG: Stay = {
+    apartmentId: 1,
+    checkInDate: "2026-12-01",
+    checkOutDate: "2026-12-09",
+  };
+  const FAR: Stay = {
+    apartmentId: 1,
+    checkInDate: "2027-02-22",
+    checkOutDate: "2027-02-24",
+  };
+  const demoGuest = Keypair.generate();
+
+  const asDemo = (env: Env) => {
+    env.demoWallets.funded.add(demoGuest.publicKey.toBase58());
+  };
+
+  test("a funded demo wallet may not hold more than 7 nights", async () => {
+    const env = setup();
+    asDemo(env);
+    const result = await reserve(env, demoGuest, LONG);
+    expect(result).toEqual({
+      status: 400,
+      body: { error: "Demo wallets can book at most 7 nights per stay." },
+    });
+    expect(env.repo.rows.size).toBe(0);
+  });
+
+  test("a funded demo wallet may not check in more than 90 days ahead", async () => {
+    const env = setup();
+    asDemo(env);
+    const result = await reserve(env, demoGuest, FAR);
+    expect(result).toEqual({
+      status: 400,
+      body: {
+        error: "Demo wallets can book a check-in within the next 90 days.",
+      },
+    });
+    expect(env.repo.rows.size).toBe(0);
+  });
+
+  test("a refused demo stay leaves the signature unused", async () => {
+    const env = setup();
+    asDemo(env);
+    const auth = signAs(demoGuest, "reserve", LONG, fresh(env));
+    await createHold({ ...LONG, auth }, env.deps);
+    env.demoWallets.funded.clear();
+    expect((await createHold({ ...LONG, auth }, env.deps)).status).toBe(201);
+  });
+
+  test("a demo wallet within the limits books as usual", async () => {
+    const env = setup();
+    asDemo(env);
+    const result = await reserve(env, demoGuest, {
+      apartmentId: 1,
+      checkInDate: "2027-02-21",
+      checkOutDate: "2027-02-28",
+    });
+    expect(result.status).toBe(201);
+  });
+
+  test("other wallets keep the normal limits", async () => {
+    const env = setup();
+    expect((await reserve(env, guest, LONG)).status).toBe(201);
+    expect((await reserve(env, attacker, FAR)).status).toBe(201);
+  });
+
+  test("the records are read only for stays past the demo limits", async () => {
+    const env = setup();
+    await reserve(env);
+    expect(env.demoWallets.lookups).toBe(0);
+    await reserve(env, guest, LONG);
+    expect(env.demoWallets.lookups).toBe(1);
+  });
+
+  test("an unreadable record store refuses the long stay with a 503", async () => {
+    const env = setup();
+    env.demoWallets.failing = true;
+    const result = await reserve(env, guest, LONG);
+    expect(result.status).toBe(503);
+    expect(env.repo.rows.size).toBe(0);
+    expect((await reserve(env)).status).toBe(201);
+  });
+
+  test("an unsigned demo request is refused before any lookup", async () => {
+    const env = setup();
+    const result = await createHold({ ...LONG }, env.deps);
+    expect(result.status).toBe(401);
+    expect(env.demoWallets.lookups).toBe(0);
+  });
+});
+
 describe("creating a hold (POST /api/bookings)", () => {
   test("a signed, valid stay is held as pending", async () => {
     const env = setup();

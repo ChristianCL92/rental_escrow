@@ -32,6 +32,7 @@ import {
   FundingConfig,
   MAINNET_USDC_MINT,
 } from "./config";
+import { fundingRecordKey } from "./registry";
 import type { FundingStore } from "./store";
 
 /**
@@ -408,7 +409,7 @@ export const fundDemoWallet = async (
   // 3a. Once per address: a handled address gets its stored result. This
   // moves nothing, so it does not need to use up the signature.
   const store = deps.store();
-  const recordKey = `fund:${address}`;
+  const recordKey = fundingRecordKey(address);
   let stored: string | null;
   try {
     stored = await store.get(recordKey);

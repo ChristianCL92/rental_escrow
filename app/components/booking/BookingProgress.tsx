@@ -2,6 +2,7 @@ import { Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { HOLD_TTL_MS } from "@/lib/booking/auth-message";
 import { formatUsdc } from "@/lib/money";
+import { formatTestUsdc } from "@/lib/demo-wallet/amounts";
 
 export type ProgressStep =
   | "signing"
@@ -11,7 +12,9 @@ export type ProgressStep =
   | "confirming"
   | "confirmed";
 
-const STEPS: { id: Exclude<ProgressStep, "confirming">; label: string }[] = [
+type Step = { id: Exclude<ProgressStep, "confirming">; label: string };
+
+const STEPS: Step[] = [
   { id: "signing", label: "Sign to reserve" },
   { id: "reserving", label: "Reserving dates" },
   { id: "account", label: "Approve in wallet (1 of 2)" },
@@ -19,7 +22,36 @@ const STEPS: { id: Exclude<ProgressStep, "confirming">; label: string }[] = [
   { id: "confirmed", label: "Confirmed" },
 ];
 
-export const stepHint = (step: ProgressStep, totalUsdc: number): string => {
+// The demo wallet signs the free steps itself and asks in the app only
+// before the payment, so there are no wallet approvals to count.
+const DEMO_STEPS: Step[] = [
+  { id: "signing", label: "Reserve your dates (automatic)" },
+  { id: "reserving", label: "Reserving dates" },
+  { id: "account", label: "Prepare the escrow account (automatic)" },
+  { id: "payment", label: "Confirm payment" },
+  { id: "confirmed", label: "Confirmed" },
+];
+
+const demoStepHint = (step: ProgressStep, totalUsdc: number): string | null => {
+  switch (step) {
+    case "signing":
+      return `Your demo wallet signs a short, free message. It proves this booking is yours and holds the nights for ${HOLD_TTL_MS / 60_000} minutes while you pay.`;
+    case "account":
+      return "Your demo wallet sets up the escrow account for this stay. It uses a little test SOL - no test USDC moves yet.";
+    case "payment":
+      return `Confirm the payment of ${formatTestUsdc(totalUsdc)} into escrow in the window that opened. It is the only payment.`;
+    default:
+      return null;
+  }
+};
+
+export const stepHint = (
+  step: ProgressStep,
+  totalUsdc: number,
+  demoWallet = false,
+): string => {
+  const demoHint = demoWallet ? demoStepHint(step, totalUsdc) : null;
+  if (demoHint) return demoHint;
   switch (step) {
     case "signing":
       return `Your wallet asks you to sign a short message. Signing is free, is not a transaction and moves no money. It proves this booking is yours and holds the nights for ${HOLD_TTL_MS / 60_000} minutes while you pay.`;
@@ -37,7 +69,15 @@ export const stepHint = (step: ProgressStep, totalUsdc: number): string => {
 };
 
 /** Short text for the screen-reader status region. */
-export const stepAnnouncement = (step: ProgressStep): string => {
+export const stepAnnouncement = (
+  step: ProgressStep,
+  demoWallet = false,
+): string => {
+  if (demoWallet) {
+    if (step === "signing") return "Reserving your dates.";
+    if (step === "account") return "Preparing the escrow account.";
+    if (step === "payment") return "Confirm the payment.";
+  }
   switch (step) {
     case "signing":
       return "Sign the free message in your wallet to reserve your dates.";
@@ -57,6 +97,8 @@ export const stepAnnouncement = (step: ProgressStep): string => {
 interface BookingProgressProps {
   step: ProgressStep;
   totalUsdc: number;
+  /** The El Solar demo wallet is paying: it confirms in the app. */
+  demoWallet?: boolean;
 }
 
 /**
@@ -65,8 +107,13 @@ interface BookingProgressProps {
  * charge and the second approval reads as step 2 of 2 rather than a repeat
  * charge.
  */
-const BookingProgress = ({ step, totalUsdc }: BookingProgressProps) => {
-  const current = STEPS.findIndex(
+const BookingProgress = ({
+  step,
+  totalUsdc,
+  demoWallet = false,
+}: BookingProgressProps) => {
+  const steps = demoWallet ? DEMO_STEPS : STEPS;
+  const current = steps.findIndex(
     (s) => s.id === (step === "confirming" ? "confirmed" : step),
   );
 
@@ -74,7 +121,7 @@ const BookingProgress = ({ step, totalUsdc }: BookingProgressProps) => {
     <div className="mt-4 rounded-lg border p-4" data-testid="booking-progress">
       <p className="text-sm font-semibold">Booking in progress</p>
       <ol className="mt-3 space-y-2.5 text-sm">
-        {STEPS.map((s, i) => {
+        {steps.map((s, i) => {
           const state =
             i < current ? "done" : i === current ? "current" : "todo";
           return (
@@ -122,7 +169,7 @@ const BookingProgress = ({ step, totalUsdc }: BookingProgressProps) => {
         })}
       </ol>
       <p className="mt-3 border-t pt-3 text-sm text-muted-foreground">
-        {stepHint(step, totalUsdc)}
+        {stepHint(step, totalUsdc, demoWallet)}
       </p>
     </div>
   );

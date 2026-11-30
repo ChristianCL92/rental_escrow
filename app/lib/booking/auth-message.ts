@@ -67,6 +67,22 @@ export const buildAuthMessage = (fields: AuthFields): string => {
   return lines.join("\n");
 };
 
+/**
+ * Whether `text` is an El Solar message for `wallet`, laid out exactly as
+ * buildAuthMessage writes it. The demo wallet signs only these.
+ */
+export const isAuthMessageFor = (text: string, wallet: string): boolean => {
+  const lines = text.split("\n");
+  const action = (Object.keys(HEADLINES) as SignedAction[]).find(
+    (key) => HEADLINES[key] === lines[0],
+  );
+  return (
+    action !== undefined &&
+    lines[4] === `Action: ${action}` &&
+    lines[5] === `Wallet: ${wallet}`
+  );
+};
+
 export const toBase64 = (bytes: Uint8Array): string => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);

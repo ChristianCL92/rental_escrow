@@ -63,6 +63,8 @@ Create `.env.local` in the `app/` directory:
 ```env
 NEXT_PUBLIC_OWNER_ADDRESS=<owner_solana_pubkey>
 NEXT_PUBLIC_USDC_MINT_ADDRESS=<usdc_mint_address>
+# Optional: offer the demo wallet (also needs DEMO_WALLET_ENABLED on the server)
+# NEXT_PUBLIC_DEMO_WALLET=on
 ```
 
 ### 3. Run dev server
@@ -90,6 +92,13 @@ Off mainnet the nav and booking card show a "Test network - no real money" badge
 - If the payment's confirmation times out or the connection drops, `lib/booking/settle.ts` polls the chain until the escrow appears or the blockhash has expired; only then are the held dates released, otherwise the pending booking is kept.
 - On phones (below the `md` breakpoint) the calendar shows one month at a time, and `components/booking/PhoneBookingBar.tsx` pins the price and a "Check dates" button to the bottom of the page; once dates are picked it shows the stay and total (`lib/booking/stay-summary.ts`) next to a Book button that runs the card's own booking. Tablets and desktops keep two months and no bar.
 - E2E tests drive it with an injected Wallet Standard wallet and a mocked RPC (`e2e/fixtures/`), so no browser extension or funded wallet is needed.
+
+### Demo Wallet (`lib/demo-wallet/`, `components/demo-wallet/`)
+
+- With `NEXT_PUBLIC_DEMO_WALLET=on`, `SolanaWalletProvider` lists one adapter, `DemoWalletAdapter`, next to the Wallet Standard wallets, so booking, My Bookings and receipts work with it unchanged.
+- The adapter is the signing policy (`policy.ts`): El Solar messages and the escrow account setup are signed silently, the payment and the refund wait for `DemoWalletApprovals`, anything else is refused. Declining throws the standard user-rejected wallet error, so the existing error copy applies.
+- `DemoWalletProvider` funds a new demo wallet through `/api/demo-wallet/fund` the first time it connects and drives the "Preparing your demo wallet" panel.
+- The e2e suite runs a second dev server on port 3100 with the flag on (Playwright project `demo-wallet`, specs in `e2e/demo-wallet/`); the default server keeps it off.
 
 ### Escrow Queries (`useEscrowQueries.ts`)
 
@@ -233,8 +242,8 @@ bun run test:e2e    # Playwright (requires: npx playwright install)
 collect the Playwright specs under `e2e/` and choke on their imports. It
 covers the marketing output contract in `lib/marketing/schema.ts` (hashtag
 counting, the Spanish heuristic, fence stripping, channel selection), the
-booking error mapping, escrow wording, payment settling and the phone bar's stay summary in `lib/booking/`, and the network
-constants in `lib/solana/network.ts`.
+booking error mapping, escrow wording, payment settling and the phone bar's stay summary in `lib/booking/`, the network
+constants in `lib/solana/network.ts`, and the demo wallet's adapter, signing policy, key storage and funding step in `lib/demo-wallet/`.
 
 `*.test.ts` is excluded in `tsconfig.json`, since `next build` typechecks and
 would otherwise fail on the `bun:test` import. Adding `@types/bun` would let

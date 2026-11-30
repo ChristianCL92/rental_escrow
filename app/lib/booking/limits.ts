@@ -125,3 +125,28 @@ export const validateNewStay = (
   }
   return parsed;
 };
+
+/**
+ * Demo wallets book with free test money, so their stays are kept short and
+ * near, which stops one visitor from filling the calendar: at most
+ * DEMO_MAX_NIGHTS nights, checking in within DEMO_MAX_DAYS_AHEAD days. The
+ * server applies them to addresses the demo wallet funding route funded;
+ * the calendar shows the same limits to a connected demo wallet.
+ */
+export const DEMO_MAX_NIGHTS = 7;
+export const DEMO_MAX_DAYS_AHEAD = 90;
+
+/** The latest check-in day a demo wallet may book (UTC). */
+export const lastDemoCheckInDay = (now: number): string =>
+  utcDay(Date.parse(`${utcDay(now)}T00:00:00Z`) + DEMO_MAX_DAYS_AHEAD * DAY_MS);
+
+/** Why a demo wallet may not book this stay, or null when it may. */
+export const demoStayError = (stay: Stay, now: number): string | null => {
+  if (nightsBetween(stay.checkInDate, stay.checkOutDate) > DEMO_MAX_NIGHTS) {
+    return `Demo wallets can book at most ${DEMO_MAX_NIGHTS} nights per stay.`;
+  }
+  if (stay.checkInDate > lastDemoCheckInDay(now)) {
+    return `Demo wallets can book a check-in within the next ${DEMO_MAX_DAYS_AHEAD} days.`;
+  }
+  return null;
+};

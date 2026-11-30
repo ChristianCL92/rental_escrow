@@ -3,6 +3,8 @@ import { createServerClient } from "@/lib/supabase/initSupabase";
 import { createUpstashAuthStore } from "./auth-store";
 import { createSupabaseBookingsRepo } from "./bookings-repo";
 import { createEscrowChain } from "./chain";
+import { createDemoWalletRegistry } from "./demo-wallet/registry";
+import { createUpstashFundingStore } from "./demo-wallet/store";
 import type { ServiceDeps, ServiceResult } from "./booking-service";
 
 /**
@@ -21,6 +23,9 @@ export const requestDeps = (): ServiceDeps => ({
   repo: once(() => createSupabaseBookingsRepo(createServerClient())),
   chain: once(() => createEscrowChain()),
   store: once(() => createUpstashAuthStore()),
+  demoWallets: once(() =>
+    createDemoWalletRegistry(createUpstashFundingStore()),
+  ),
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   openEscrows,
