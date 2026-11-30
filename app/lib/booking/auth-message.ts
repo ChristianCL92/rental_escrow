@@ -9,7 +9,7 @@
  * signing breaks the signature.
  */
 
-export type SignedAction = "reserve" | "cancel" | "view";
+export type SignedAction = "reserve" | "cancel" | "view" | "fund";
 
 /** How long a session from a "view" signature lasts, for My Bookings. */
 export const SESSION_TTL_MS = 30 * 60 * 1000;
@@ -42,6 +42,7 @@ const HEADLINES: Record<SignedAction, string> = {
   reserve: `El Solar: hold these nights for ${HOLD_TTL_MS / 60_000} minutes while you pay`,
   cancel: "El Solar: cancel this booking",
   view: `El Solar: show my bookings for ${SESSION_TTL_MS / 60_000} minutes`,
+  fund: "El Solar: fill this demo wallet with devnet test money",
 };
 
 export const buildAuthMessage = (fields: AuthFields): string => {

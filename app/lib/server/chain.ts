@@ -1,5 +1,5 @@
 import { Connection, PublicKey } from "@solana/web3.js";
-import { SOLANA_RPC_ENDPOINT } from "@/lib/solana/network";
+import { serverRpcEndpoint } from "./rpc";
 
 /**
  * The slice of the Solana RPC the booking routes read. Kept small so tests
@@ -40,7 +40,7 @@ export type RpcConnection = Pick<
 const ACCOUNTS_PER_CALL = 100;
 
 export const createEscrowChain = (
-  connection: RpcConnection = new Connection(SOLANA_RPC_ENDPOINT, "confirmed"),
+  connection: RpcConnection = new Connection(serverRpcEndpoint(), "confirmed"),
 ): EscrowChain => ({
   getAccounts: async (addresses) => {
     const results: (ChainAccount | null)[] = [];
