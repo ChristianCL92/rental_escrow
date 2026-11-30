@@ -5,6 +5,7 @@ import SolanaWalletProvider from "../provider/SolanaWalletProvider";
 import NavBar from "@/components/NavBar";
 import QueryProvider from "@/provider/QueryProvider";
 import Footer from "@/components/Footer";
+import DemoBanner from "@/components/demo/DemoBanner";
 import { IS_TEST_NETWORK } from "@/lib/solana/network";
 
 // Body text. Both faces are variable fonts, so every weight the app uses
@@ -71,7 +72,10 @@ export default function RootLayout({
         <QueryProvider>
           <SolanaWalletProvider>
             <NavBar />
-            <main className="pt-(--nav-height) pb-20 flex-1">{children}</main>
+            <main className="pt-(--nav-height) pb-20 flex-1">
+              <DemoBanner />
+              {children}
+            </main>
             <Footer />
           </SolanaWalletProvider>
         </QueryProvider>
