@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { DEMO_WALLET_ENABLED, isDemoWalletFlagOn } from "./flag";
 
 describe("the NEXT_PUBLIC_DEMO_WALLET flag", () => {
-  test("is on only for the documented value \"on\"", () => {
+  test('is on only for the documented value "on"', () => {
     expect(isDemoWalletFlagOn("on")).toBe(true);
     for (const value of [
       undefined,

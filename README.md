@@ -275,7 +275,7 @@ It is off unless `NEXT_PUBLIC_DEMO_WALLET` is `on` (the buttons and wording) and
 - **Kept in this browser.** The key lives in `localStorage` under `el-solar:demo-wallet:v1` and never leaves the browser; a browser that blocks storage gets "Demo wallet unavailable in this browser".
 - **Devnet only.** The adapter refuses to connect unless the RPC's genesis hash is devnet's.
 - **Signs silently, asks before money moves.** It signs El Solar's free messages and the escrow account setup by itself, shows an in-app confirmation before the payment into escrow (`initialize`) and the refund (`cancel_booking`), and refuses everything else ("The demo wallet only signs El Solar bookings."). The policy is `lib/demo-wallet/policy.ts`.
-- **Shorter stays.** Demo wallets book at most 7 nights, checking in within the next 90 days; `POST /api/bookings` enforces it for any address the funding route has funded, and the calendar shows it.
+- **Shorter stays.** Demo wallets book at most 7 nights, checking in within the next 90 days; `POST /api/bookings` (the hold) and `PATCH /api/bookings` (confirming a payment whose hold ran out) enforce it for any address the funding route has funded, and the calendar shows it.
 - **No top-ups.** Cancelling returns the test USDC and the account rent; "Forget demo wallet" in its menu deletes the key, after warning about upcoming bookings.
 
 ### Funding
