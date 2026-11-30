@@ -481,7 +481,8 @@ const claimAndSend = async ({
     result: fail(status, error),
     sent: false,
   });
-  const unclaim = () => quietly("claim release", store.remove(recordKey));
+  const release = (value: string) =>
+    quietly("claim release", store.removeIf(recordKey, value));
   const walletUsdc = getAssociatedTokenAddressSync(mint, wallet);
 
   // 4. Only an empty address: no SOL and no test USDC account.
@@ -499,14 +500,12 @@ const claimAndSend = async ({
   }
 
   // 5. Claim the address; a concurrent request gets the stored result.
+  const pending = JSON.stringify({ status: "pending" } satisfies FundingRecord);
   try {
-    const pending: FundingRecord = { status: "pending" };
-    if (
-      !(await store.claim(recordKey, JSON.stringify(pending), CLAIM_TTL_MS))
-    ) {
+    if (!(await store.claim(recordKey, pending, CLAIM_TTL_MS))) {
       const stored = await store.get(recordKey);
       return {
-        result: fundedReply(parseRecord(stored ?? JSON.stringify(pending))),
+        result: fundedReply(parseRecord(stored ?? pending)),
         sent: false,
       };
     }
@@ -533,7 +532,7 @@ const claimAndSend = async ({
       tokenAmount(funderToken, mint, funder.publicKey) < config.usdcUnits
     ) {
       console.error("demo wallet: the funding wallet is low, pausing");
-      await unclaim();
+      await release(pending);
       return refuse(503, RESTING);
     }
     blockhash = await chain.latestBlockhash();
@@ -548,7 +547,7 @@ const claimAndSend = async ({
     });
   } catch (error) {
     console.error("demo wallet funding check failed:", error);
-    await unclaim();
+    await release(pending);
     return refuse(503, UNAVAILABLE);
   }
 
@@ -559,6 +558,7 @@ const claimAndSend = async ({
     usdc: Number(config.usdcUnits) / 10 ** config.usdcDecimals,
     lastValidBlockHeight: blockhash.lastValidBlockHeight,
   };
+  const sentValue = JSON.stringify(record);
   try {
     await chain.send(transaction);
   } catch (error) {
@@ -569,7 +569,7 @@ const claimAndSend = async ({
   }
   await quietly(
     "record write",
-    store.put(recordKey, JSON.stringify(record), RECORD_TTL_MS),
+    store.put(recordKey, sentValue, RECORD_TTL_MS),
   );
 
   let outcome: Awaited<ReturnType<FundingChain["confirm"]>>;
@@ -591,11 +591,11 @@ const claimAndSend = async ({
     case "failed":
       // Landed with an error, so nothing moved; the address may try again.
       console.error("demo wallet funding transaction failed on chain");
-      await unclaim();
+      await release(sentValue);
       return refuse(502, FUNDING_FAILED);
     case "expired":
       // Can no longer land; the address may try again.
-      await unclaim();
+      await release(sentValue);
       return refuse(503, UNAVAILABLE);
     case "timeout":
       return { result: fundedReply(record), sent: true };

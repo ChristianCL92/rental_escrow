@@ -55,10 +55,6 @@ export const memoryFundingStore = (clock: Clock) => {
       check();
       entries.set(key, { value, expires: clock.now + ttlMs });
     },
-    remove: async (key) => {
-      check();
-      entries.delete(key);
-    },
     removeIf: async (key, expected) => {
       check();
       if (live(key)?.value === expected) entries.delete(key);

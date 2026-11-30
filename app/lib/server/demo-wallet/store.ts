@@ -11,7 +11,6 @@ export interface FundingStore {
   /** Sets `key` unless it exists; false when it already did. */
   claim(key: string, value: string, ttlMs: number): Promise<boolean>;
   put(key: string, value: string, ttlMs: number): Promise<void>;
-  remove(key: string): Promise<void>;
   /** Removes `key` only while it still holds `expected`, in one step. */
   removeIf(key: string, expected: string): Promise<void>;
   /**
@@ -52,9 +51,6 @@ export const createUpstashFundingStore = (): FundingStore => {
       (await redis.set(PREFIX + key, value, { nx: true, px: ttlMs })) === "OK",
     put: async (key, value, ttlMs) => {
       await redis.set(PREFIX + key, value, { px: ttlMs });
-    },
-    remove: async (key) => {
-      await redis.del(PREFIX + key);
     },
     removeIf: async (key, expected) => {
       await redis.eval(REMOVE_IF, [PREFIX + key], [expected]);

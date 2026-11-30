@@ -528,7 +528,7 @@ describe("sending and confirming", () => {
     const key = `fund:${demo.publicKey.toBase58()}`;
     const status = env.chain.status;
     env.chain.status = async () => {
-      await env.store.remove(key);
+      env.store.entries.delete(key);
       await env.store.claim(
         key,
         JSON.stringify({ status: "pending" }),
@@ -538,6 +538,40 @@ describe("sending and confirming", () => {
     };
     expect((await fund(env, demo)).status).toBe(503);
     env.chain.status = status;
+
+    expect(await fund(env, demo)).toEqual({
+      status: 409,
+      body: { error: IN_PROGRESS },
+    });
+    expect(env.chain.sent).toHaveLength(1);
+  });
+
+  test("a first request that fails after a repeat already gave the address back leaves the newer claim alone", async () => {
+    const env = fundingSetup();
+    env.chain.confirmation = "failed";
+    env.chain.later = "failed";
+    const demo = Keypair.generate();
+    const key = `fund:${demo.publicKey.toBase58()}`;
+
+    // While the first request waits for confirmation, a repeat sees the
+    // failure and gives the address back, and a retry claims it.
+    const confirm = env.chain.confirm;
+    env.chain.confirm = async () => {
+      env.chain.confirm = confirm;
+      expect(await fund(env, demo)).toEqual({
+        status: 502,
+        body: { error: FUNDING_FAILED },
+      });
+      expect(
+        await env.store.claim(
+          key,
+          JSON.stringify({ status: "pending" }),
+          3 * MINUTE_MS,
+        ),
+      ).toBe(true);
+      return confirm();
+    };
+    expect((await fund(env, demo)).status).toBe(502);
 
     expect(await fund(env, demo)).toEqual({
       status: 409,
