@@ -78,8 +78,10 @@ rental_escrow/
 │   │   │   ├── booked-dates/route.ts      # GET: disabled calendar dates
 │   │   │   ├── guest/route.ts             # GET: the signed-in wallet's bookings
 │   │   │   └── session/route.ts           # POST: My Bookings sign-in
-│   │   └── api/marketing/
-│   │       └── generate/route.ts          # POST: generate + validate copy
+│   │   ├── api/marketing/
+│   │   │   └── generate/route.ts          # POST: generate + validate copy
+│   │   └── api/demo-wallet/
+│   │       └── fund/route.ts              # POST: fund a new demo wallet (devnet)
 │   ├── proxy.ts                           # Per-route rate limiting (Next 16 middleware)
 │   ├── components/
 │   │   ├── BookingCard.tsx                # Date picker + escrow creation
@@ -105,7 +107,8 @@ rental_escrow/
 │   │   ├── llm.ts                         # Anthropic call, single swappable seam
 │   │   ├── marketing/schema.ts            # Zod output contract for generated copy
 │   │   ├── marketing/schema.test.ts       # Unit tests for the contract
-│   │   ├── ratelimit.ts                   # Upstash limiters (bookings + marketing)
+│   │   ├── server/demo-wallet/            # Demo wallet funding service + tests
+│   │   ├── ratelimit.ts                   # Upstash limiters (bookings, marketing, demo wallet)
 │   │   └── utils.ts                       # Helpers
 │   └── README.md                          # Frontend-specific docs
 │
@@ -249,6 +252,9 @@ Push/PR to main → Install toolchain → Setup wallet → anchor test
 | `ANTHROPIC_API_KEY`             | Server | Marketing copy generation (never sent to the browser) |
 | `UPSTASH_REDIS_REST_URL`        | Server | Rate limiting, used signatures, sessions   |
 | `UPSTASH_REDIS_REST_TOKEN`      | Server | Rate limiting, used signatures, sessions   |
+| `DEMO_WALLET_ENABLED`           | Server | Turns on demo wallet funding (`true`); the route answers 404 without it |
+| `DEMO_FUNDER_SECRET_KEY`        | Server | Funding wallet key: the `solana-keygen` JSON list of 64 numbers |
+| `SOLANA_RPC_URL`                | Server | Optional dedicated devnet RPC for the server; defaults to the public devnet endpoint |
 | `SOLANA_KEYPAIR`                | CI     | GitHub Actions secret for test wallet      |
 
 Server-scoped variables have no `NEXT_PUBLIC_` prefix, so Next never inlines
@@ -256,6 +262,22 @@ them into the client bundle. If Upstash is unreachable the rate limiter fails
 open and requests are allowed through, rather than taking the API down with it.
 Signed booking requests fail closed instead: without Upstash the server cannot
 tell a reused signature from a new one, so it refuses them.
+
+## Demo Wallet Funding
+
+`POST /api/demo-wallet/fund` fills a brand-new demo wallet with 0.03 devnet SOL and 500 test USDC from a dedicated funding wallet, so a visitor can try the booking flow without their own wallet.
+The demo wallet itself, created in the browser, is not built yet; this route is its server side.
+
+- **Off by default.** The route answers 404 unless `DEMO_WALLET_ENABLED` is set, the app is on devnet, the RPC's genesis hash is devnet's, and the mint is not mainnet USDC.
+- **Signed by the demo key.** The body is `{ address, auth }`, where `auth` is the wallet's signature of a "fund" message for that address; each signature works once.
+- **Limits, failing closed.** Each address is funded once, at most 3 new demo wallets per IP per 24 hours and 50 per UTC day overall, counted in Upstash; without Upstash nothing is sent. `proxy.ts` also allows 5 requests per minute per IP on `/api/demo-wallet/*`.
+- **Only empty addresses.** An address that already holds SOL or a test USDC account is refused.
+- **Never twice.** The address is claimed before sending, so a double click or a retry gets the stored result instead of a second transfer.
+- **One transaction.** The funding wallet pays and signs alone: a SOL transfer, the demo wallet's test USDC account (created if missing), a `transferChecked` of the test USDC, and a memo. The mint is `NEXT_PUBLIC_USDC_MINT_ADDRESS`, the one bookings are paid with.
+- **Answers.** 200 `{ status: "funded", signature, sol, usdc }` once confirmed; 202 with `status: "sent"` when confirmation takes longer than 30 seconds (a repeat request reports it once it lands, or frees the address for a retry if it failed or its blockhash expired); 503 "Demo wallets are resting" when the funding wallet cannot cover one more demo wallet.
+
+The funding wallet's key is read only on the server and is never logged or sent to the browser.
+Use a key made just for funding, never the program owner or mint authority key.
 
 ## On-Chain Program
 

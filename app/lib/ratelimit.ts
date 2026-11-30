@@ -18,3 +18,11 @@ export const marketingRatelimit = new Ratelimit({
   prefix: "el-solar-marketing",
   // analytics: true, // Enable on paid tier for monitoring dashboard
 });
+
+// Demo wallet funding gives something away, so it gets its own tight burst
+// limit before the route's per-IP and daily caps are even consulted.
+export const demoWalletRatelimit = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(5, "1 m"),
+  prefix: "el-solar-demo-wallet",
+});
