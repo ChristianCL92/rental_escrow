@@ -3,3 +3,6 @@ export const REAL_SITE_URL = "https://elsolarcol.com";
 
 /** The public source of this app and its escrow program. */
 export const REPO_URL = "https://github.com/ChristianCL92/rental_escrow";
+
+/** The "How this demo works" page. */
+export const DEMO_PATH = "/demo";

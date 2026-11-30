@@ -1,5 +1,4 @@
 import { test, expect, type Page } from "@playwright/test";
-import { isDemoWalletFlagOn } from "../../lib/demo";
 
 const REAL_SITE = "https://elsolarcol.com";
 
@@ -34,11 +33,7 @@ test.describe("Portfolio-demo banner", () => {
     ).toBeVisible();
   });
 
-  test("offers no demo wallet while the flag is off", async ({ page }) => {
-    test.skip(
-      isDemoWalletFlagOn(process.env.NEXT_PUBLIC_DEMO_WALLET),
-      "NEXT_PUBLIC_DEMO_WALLET is on in this environment.",
-    );
+  test("offers no demo wallet yet", async ({ page }) => {
     for (const path of ["/", "/properties/room-001", "/bookings", "/demo"]) {
       await page.goto(path);
       await expect(page.locator("footer")).toBeVisible();
@@ -115,10 +110,6 @@ test.describe("How this demo works page", () => {
   test("explains how to try a booking with a wallet of your own", async ({
     page,
   }) => {
-    test.skip(
-      isDemoWalletFlagOn(process.env.NEXT_PUBLIC_DEMO_WALLET),
-      "NEXT_PUBLIC_DEMO_WALLET is on in this environment.",
-    );
     const steps = page
       .getByRole("region", { name: "Try a booking" })
       .getByRole("listitem");

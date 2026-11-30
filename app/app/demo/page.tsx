@@ -3,10 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import TryDemoWalletButton from "@/components/demo/TryDemoWalletButton";
 import heroPhoto from "@/public/images/hero-pool-mountains.jpeg";
 import idl from "@/lib/idl/rental_escrow.json";
-import { DEMO_WALLET_ENABLED } from "@/lib/demo";
 import { explorerUrl } from "@/lib/solana/network";
 import { REAL_SITE_URL, REPO_URL } from "@/lib/site";
 
@@ -43,28 +41,9 @@ interface Step {
   body: React.ReactNode;
 }
 
-const DEMO_WALLET_STEPS: Step[] = [
-  {
-    title: "Get a demo wallet",
-    body: "Your browser makes it, and test SOL and test USDC are added for you.",
-  },
-  {
-    title: "Pick dates and pay",
-    body: "Confirm the payment. It goes into escrow, not to the host.",
-  },
-  {
-    title: "Open My Bookings",
-    body: "Your stay, read straight from Solana, with its receipt.",
-  },
-  {
-    title: "Cancel for a refund",
-    body: "Before check-in, the full amount comes back.",
-  },
-];
-
 // The README's guidance: any Solana wallet on devnet, and test USDC from
 // the owner, because the app's test USDC is its own mint.
-const OWN_WALLET_STEPS: Step[] = [
+const STEPS: Step[] = [
   {
     title: "Get a Solana wallet",
     body: (
@@ -109,13 +88,8 @@ const OWN_WALLET_STEPS: Step[] = [
  * "How this demo works": what El Solar and this app are, how to try a
  * booking, and where the money goes, short enough for a recruiter to read
  * in a minute. The demo-banner on every other page links here.
- *
- * The demo-wallet steps appear only with DEMO_WALLET_ENABLED; until then the
- * page explains how to try with a wallet of your own.
  */
 export default function DemoPage() {
-  const steps = DEMO_WALLET_ENABLED ? DEMO_WALLET_STEPS : OWN_WALLET_STEPS;
-
   return (
     <>
       <section
@@ -152,17 +126,9 @@ export default function DemoPage() {
               nothing real is charged.
             </p>
             <div className="focus-ring-on-dark mt-6 flex flex-wrap gap-3">
-              {DEMO_WALLET_ENABLED ? (
-                <TryDemoWalletButton
-                  size="lg"
-                  className="text-base"
-                  label="Start with a demo wallet"
-                />
-              ) : (
-                <Button asChild size="lg" className="text-base">
-                  <Link href="/#stays">Browse the stays</Link>
-                </Button>
-              )}
+              <Button asChild size="lg" className="text-base">
+                <Link href="/#stays">Browse the stays</Link>
+              </Button>
               <Button
                 asChild
                 size="lg"
@@ -190,7 +156,7 @@ export default function DemoPage() {
             Try a booking
           </h2>
           <ol className="mt-5 space-y-4">
-            {steps.map((step, i) => (
+            {STEPS.map((step, i) => (
               <li key={step.title} className="flex gap-3">
                 <span
                   aria-hidden="true"
@@ -205,11 +171,6 @@ export default function DemoPage() {
               </li>
             ))}
           </ol>
-          {DEMO_WALLET_ENABLED && (
-            <p className="mt-5 text-sm text-muted-foreground">
-              Prefer your own wallet? Phantom or Solflare on devnet works too.
-            </p>
-          )}
         </section>
 
         <div className="space-y-10">

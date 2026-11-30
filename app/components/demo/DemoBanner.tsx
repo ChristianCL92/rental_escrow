@@ -2,17 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { DEMO_PATH, DEMO_WALLET_ENABLED } from "@/lib/demo";
-import TryDemoWalletButton from "./TryDemoWalletButton";
+import { DEMO_PATH } from "@/lib/site";
 
 /**
  * Tells visitors, recruiters above all, that this is a portfolio demo and
  * where to read how it works. It opens the page content, below the fixed
  * nav, so it scrolls away with the page and leaves the nav's test-network
  * badge as the one thing that always stays in view.
- *
- * Without the demo wallet (DEMO_WALLET_ENABLED off) it promises nothing the
- * app cannot do yet: no demo-wallet button and no demo-wallet wording.
  */
 const DemoBanner = () => {
   const pathName = usePathname();
@@ -33,19 +29,7 @@ const DemoBanner = () => {
             Portfolio demo
           </span>
           <span className="sr-only">: </span>
-          {DEMO_WALLET_ENABLED ? (
-            <>
-              <span className="md:hidden">
-                Try booking with a free demo wallet. Test money only.
-              </span>
-              <span className="max-md:hidden">
-                Book a stay with a free demo wallet - no crypto or app needed.
-                Everything uses test money.
-              </span>
-            </>
-          ) : (
-            <>Runs on Solana&apos;s test network. No&nbsp;real money is used.</>
-          )}{" "}
+          Runs on Solana&apos;s test network. No&nbsp;real money is used.{" "}
           <Link
             href={DEMO_PATH}
             className="rounded-sm font-semibold whitespace-nowrap text-primary underline underline-offset-4 hover:decoration-2"
@@ -54,16 +38,6 @@ const DemoBanner = () => {
             <span aria-hidden="true"> →</span>
           </Link>
         </p>
-        {DEMO_WALLET_ENABLED && (
-          <>
-            <TryDemoWalletButton
-              size="sm"
-              className="md:hidden"
-              label="Try it"
-            />
-            <TryDemoWalletButton size="sm" className="max-md:hidden" />
-          </>
-        )}
       </div>
     </aside>
   );
