@@ -8,7 +8,6 @@ import {
   describeExpiredPayment,
   errorDetail,
 } from "./errors";
-import { formatUsdc } from "@/lib/money";
 
 // Shapes below mirror what the libraries really throw: the wallet adapter's
 // WalletSignTransactionError wraps the wallet's error in `.error`, web3.js
@@ -275,7 +274,7 @@ describe("demo wallet copy", () => {
       demoWallet: true,
     });
     expect(usdc.title).toBe("Not enough test USDC in this demo wallet");
-    expect(usdc.message).toContain(`This stay costs ${formatUsdc(600)}.`);
+    expect(usdc.message).toContain("This stay costs 600 test USDC.");
     expect(usdc.action).toBe("my-bookings");
   });
 

@@ -1,4 +1,5 @@
 import { formatUsdc } from "@/lib/money";
+import { formatTestUsdc } from "@/lib/demo-wallet/amounts";
 
 /**
  * Turns the raw errors a booking or cancellation can throw (API responses,
@@ -291,7 +292,7 @@ export const describeBookingError = (
     return {
       title: "Not enough test USDC in this demo wallet",
       message: `${
-        totalUsdc ? `This stay costs ${formatUsdc(totalUsdc)}. ` : ""
+        totalUsdc ? `This stay costs ${formatTestUsdc(totalUsdc)}. ` : ""
       }Demo wallets hold a fixed amount of test USDC, with no top-ups. Cancel a booking in My Bookings to get its test USDC back, or pick a shorter stay. No test USDC was charged.`,
       detail,
       action: "my-bookings",

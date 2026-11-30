@@ -106,7 +106,7 @@ const Deposit = ({
         <Row label="Full refund">
           {refundable
             ? `Until ${formatDeadline(stay.checkInAt)}`
-            : "None: this stay starts today, so it can't be cancelled"}
+            : `None: the cancellation deadline (${formatDeadline(stay.checkInAt)}) has already passed, so it can't be cancelled`}
         </Row>
         <Row label="Network costs">
           {formatTestSol(BOOKING_FEE_LAMPORTS)} in fees, plus{" "}
