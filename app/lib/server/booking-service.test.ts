@@ -117,6 +117,47 @@ describe("demo wallet stay limits (POST /api/bookings)", () => {
     expect(result.status).toBe(201);
   });
 
+  test("a demo payment cannot confirm a stay past the limits without a hold", async () => {
+    for (const [stay, error] of [
+      [LONG, "Demo wallets can book at most 7 nights per stay."],
+      [FAR, "Demo wallets can book a check-in within the next 90 days."],
+    ] as const) {
+      const env = setup();
+      asDemo(env);
+      const result = await updateBooking(
+        {
+          bookingId: crypto.randomUUID(),
+          status: "confirmed",
+          txSignature: env.rpc.pay(demoGuest, stay),
+          ...stay,
+          auth: signAs(demoGuest, "reserve", stay, fresh(env)),
+        },
+        env.deps,
+      );
+      expect(result).toEqual({ status: 400, body: { error } });
+      expect(env.repo.rows.size).toBe(0);
+    }
+  });
+
+  test("a demo payment within the limits confirms without a hold", async () => {
+    const env = setup();
+    asDemo(env);
+    const result = await updateBooking(
+      {
+        bookingId: crypto.randomUUID(),
+        status: "confirmed",
+        txSignature: env.rpc.pay(demoGuest, STAY),
+        ...STAY,
+        auth: signAs(demoGuest, "reserve", STAY, fresh(env)),
+      },
+      env.deps,
+    );
+    expect(result.status).toBe(200);
+    expect([...env.repo.rows.values()][0]).toMatchObject({
+      status: "confirmed",
+    });
+  });
+
   test("other wallets keep the normal limits", async () => {
     const env = setup();
     expect((await reserve(env, guest, LONG)).status).toBe(201);

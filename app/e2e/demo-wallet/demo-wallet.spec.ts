@@ -254,6 +254,44 @@ test.describe("Demo wallet", () => {
     });
   });
 
+  test("My Bookings signs in again by itself when the session ends", async ({
+    page,
+  }) => {
+    await page.goto("/properties/room-001");
+    await (await startDemoWallet(page))
+      .getByRole("button", { name: "Pick your dates" })
+      .click();
+    state.escrowGuest = lastRequest(state, "POST", "/api/demo-wallet/fund")!
+      .body!.address as string;
+
+    await page.goto("/bookings");
+    await expect(page.getByText("Room 01")).toBeVisible();
+    const signIns = () =>
+      state.calls.filter((call) => call === "POST /api/bookings/session")
+        .length;
+    expect(signIns()).toBe(1);
+
+    // The server ends the session on the next load.
+    await page.route(
+      "**/api/bookings/guest*",
+      (route) =>
+        route.fulfill({
+          status: 401,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Session expired." }),
+        }),
+      { times: 1 },
+    );
+    await page.getByRole("button", { name: "Refresh" }).click();
+
+    await expect.poll(signIns).toBe(2);
+    await expect(page.getByText("Opening your bookings...")).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Sign in with wallet" }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible();
+  });
+
   test("the menu shows balances and forgets the wallet after a warning", async ({
     page,
   }) => {

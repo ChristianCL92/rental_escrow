@@ -279,6 +279,8 @@ const confirmBooking = async (
 
   // The hold was released before the payment landed (it took longer than
   // the hold lasts). The payment is real, so book the nights if still free.
+  const demoRefusal = await demoLimits(stay, auth.wallet, deps, now);
+  if (demoRefusal) return demoRefusal;
   if ((await standingOverlaps(stay, deps, now)).length > 0) {
     return fail(
       409,

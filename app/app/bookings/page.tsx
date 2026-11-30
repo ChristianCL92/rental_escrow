@@ -54,11 +54,16 @@ export const GuestPage = () => {
   const { cancelRecord } = useBookingAPI();
 
   // The demo wallet signs El Solar's free messages by itself, so it signs
-  // in without a button: once per wallet, and not again after a failure.
+  // in without a button: each time its session ends, and not again after a
+  // failure.
   const autoSignedIn = useRef<string | null>(null);
   const wallet = publicKey?.toBase58() ?? null;
   useEffect(() => {
-    if (!isDemo || !needsSignIn || !wallet) return;
+    if (!needsSignIn) {
+      autoSignedIn.current = null;
+      return;
+    }
+    if (!isDemo || !wallet) return;
     if (autoSignedIn.current === wallet) return;
     autoSignedIn.current = wallet;
     signIn();
