@@ -274,7 +274,7 @@ The demo wallet itself, created in the browser, is not built yet; this route is 
 - **Only empty addresses.** An address that already holds SOL or a test USDC account is refused.
 - **Never twice.** The address is claimed before sending, so a double click or a retry gets the stored result instead of a second transfer.
 - **One transaction.** The funding wallet pays and signs alone: a SOL transfer, the demo wallet's test USDC account (created if missing), a `transferChecked` of the test USDC, and a memo. The mint is `NEXT_PUBLIC_USDC_MINT_ADDRESS`, the one bookings are paid with.
-- **Answers.** 200 `{ status: "funded", signature, sol, usdc }` once confirmed; 202 with `status: "sent"` when confirmation takes longer than 30 seconds (a repeat request reports it once it lands); 503 "Demo wallets are resting" when the funding wallet cannot cover one more demo wallet.
+- **Answers.** 200 `{ status: "funded", signature, sol, usdc }` once confirmed; 202 with `status: "sent"` when confirmation takes longer than 30 seconds (a repeat request reports it once it lands, or frees the address for a retry if it failed or its blockhash expired); 503 "Demo wallets are resting" when the funding wallet cannot cover one more demo wallet.
 
 The funding wallet's key is read only on the server and is never logged or sent to the browser.
 Use a key made just for funding, never the program owner or mint authority key.

@@ -37,7 +37,7 @@ app/
 │   ├── properties.ts            # Property data
 │   ├── llm.ts                   # Anthropic call, single swappable seam
 │   ├── marketing/schema.ts      # Zod output contract for generated copy
-│   ├── ratelimit.ts             # Upstash limiters (bookings + marketing)
+│   ├── ratelimit.ts             # Upstash limiters (bookings, marketing, demo wallet)
 │   └── utils.ts                 # Helper functions
 ├── app/
 │   ├── tools/marketing/page.tsx           # Marketing copy generator UI

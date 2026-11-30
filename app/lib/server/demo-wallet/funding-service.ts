@@ -567,10 +567,7 @@ const claimAndSend = async ({
     console.error("demo wallet funding send failed:", error);
     return refuse(503, UNAVAILABLE);
   }
-  await quietly(
-    "record write",
-    store.put(recordKey, sentValue, RECORD_TTL_MS),
-  );
+  await quietly("record write", store.put(recordKey, sentValue, RECORD_TTL_MS));
 
   let outcome: Awaited<ReturnType<FundingChain["confirm"]>>;
   try {
