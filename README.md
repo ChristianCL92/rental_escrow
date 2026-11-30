@@ -71,6 +71,7 @@ rental_escrow/
 │   │   ├── bookings/page.tsx              # Guest bookings history
 │   │   ├── admin/page.tsx                 # Owner dashboard (wallet-gated)
 │   │   ├── tools/marketing/page.tsx       # Marketing copy generator (no wallet)
+│   │   ├── demo/page.tsx                  # "How this demo works" explainer
 │   │   ├── api/bookings/
 │   │   │   ├── route.ts                   # POST, PATCH, DELETE bookings (wallet-signed)
 │   │   │   ├── availability/route.ts      # POST: check date conflicts
@@ -86,7 +87,7 @@ rental_escrow/
 │   │   ├── PropertyCard.tsx               # Property listing card
 │   │   ├── ImageCarousel.tsx              # Multi-image viewer
 │   │   ├── NavBar.tsx                     # Navigation + wallet button
-│   │   ├── Footer.tsx                     # Social links + marketing tool link
+│   │   ├── Footer.tsx                     # Real-site, marketing tool + social links
 │   │   └── ui/                            # shadcn/ui primitives
 │   ├── hooks/
 │   │   ├── useRentalProgram.ts            # Anchor program, PDA derivation, RPCs
