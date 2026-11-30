@@ -221,6 +221,8 @@ const repeatReply = async (
     return fundedReply(record);
   }
   const store = deps.store();
+  const release = () =>
+    quietly("record release", store.removeIf(recordKey, stored));
   if (state === "confirmed") {
     const funded = asFunded(record);
     await quietly(
@@ -230,11 +232,11 @@ const repeatReply = async (
     return fundedReply(funded);
   }
   if (state === "failed") {
-    await quietly("record release", store.remove(recordKey));
+    await release();
     return fail(502, FUNDING_FAILED);
   }
   if (expired) {
-    await quietly("record release", store.remove(recordKey));
+    await release();
     return fail(503, UNAVAILABLE);
   }
   return fundedReply(record);

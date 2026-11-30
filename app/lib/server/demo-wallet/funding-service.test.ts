@@ -514,6 +514,38 @@ describe("sending and confirming", () => {
     expect(env.chain.sent).toHaveLength(2);
   });
 
+  test("a repeat whose record was replaced meanwhile leaves the newer claim alone", async () => {
+    const env = fundingSetup();
+    env.chain.confirmation = "timeout";
+    const demo = Keypair.generate();
+    expect((await fund(env, demo)).status).toBe(202);
+    unland(env, demo);
+    env.chain.later = "unknown";
+    env.chain.height = 1_001;
+
+    // While this repeat looks the transaction up, another one gives the
+    // address back and a retry claims it to send a new transaction.
+    const key = `fund:${demo.publicKey.toBase58()}`;
+    const status = env.chain.status;
+    env.chain.status = async () => {
+      await env.store.remove(key);
+      await env.store.claim(
+        key,
+        JSON.stringify({ status: "pending" }),
+        3 * MINUTE_MS,
+      );
+      return status();
+    };
+    expect((await fund(env, demo)).status).toBe(503);
+    env.chain.status = status;
+
+    expect(await fund(env, demo)).toEqual({
+      status: 409,
+      body: { error: IN_PROGRESS },
+    });
+    expect(env.chain.sent).toHaveLength(1);
+  });
+
   test("an error while confirming still answers 202: it was sent", async () => {
     const env = fundingSetup();
     env.chain.confirmation = new Error("websocket closed");

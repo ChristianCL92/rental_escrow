@@ -12,6 +12,8 @@ export interface FundingStore {
   claim(key: string, value: string, ttlMs: number): Promise<boolean>;
   put(key: string, value: string, ttlMs: number): Promise<void>;
   remove(key: string): Promise<void>;
+  /** Removes `key` only while it still holds `expected`, in one step. */
+  removeIf(key: string, expected: string): Promise<void>;
   /**
    * Adds `delta` to a counter and returns the new value. A new counter
    * expires `ttlMs` after its first count.
@@ -30,6 +32,14 @@ end
 return count
 `;
 
+/** DEL only while the value is unchanged, in one atomic step. */
+const REMOVE_IF = `
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end
+return 0
+`;
+
 export const createUpstashFundingStore = (): FundingStore => {
   const redis = new Redis({
     url: process.env.UPSTASH_REDIS_REST_URL!,
@@ -45,6 +55,9 @@ export const createUpstashFundingStore = (): FundingStore => {
     },
     remove: async (key) => {
       await redis.del(PREFIX + key);
+    },
+    removeIf: async (key, expected) => {
+      await redis.eval(REMOVE_IF, [PREFIX + key], [expected]);
     },
     add: async (key, delta, ttlMs) =>
       Number(

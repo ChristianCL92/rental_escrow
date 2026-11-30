@@ -59,6 +59,10 @@ export const memoryFundingStore = (clock: Clock) => {
       check();
       entries.delete(key);
     },
+    removeIf: async (key, expected) => {
+      check();
+      if (live(key)?.value === expected) entries.delete(key);
+    },
     add: async (key, delta, ttlMs) => {
       check();
       const entry = live(key);
