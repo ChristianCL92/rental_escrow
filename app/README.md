@@ -98,7 +98,7 @@ Off mainnet the nav and booking card show a "Test network - no real money" badge
 - With `NEXT_PUBLIC_DEMO_WALLET=on`, `SolanaWalletProvider` lists one adapter, `DemoWalletAdapter`, next to the Wallet Standard wallets, so booking, My Bookings and receipts work with it unchanged.
 - The adapter is the signing policy (`policy.ts`): El Solar messages and the escrow account setup are signed silently, the payment and the refund wait for `DemoWalletApprovals`, anything else is refused. Declining throws the standard user-rejected wallet error, so the existing error copy applies.
 - `DemoWalletProvider` funds a new demo wallet through `/api/demo-wallet/fund` the first time it connects and drives the "Preparing your demo wallet" panel.
-- The e2e suite runs a second dev server on port 3100 with the flag on (Playwright project `demo-wallet`, specs in `e2e/demo-wallet/`); the default server keeps it off.
+- The e2e suite runs a second dev server on port 3100 with the flag on (Playwright project `demo-wallet`, specs in `e2e/demo-wallet/`), started only when that project runs (`--project=demo-wallet` or no `--project` filter); the default server keeps it off.
 
 ### Escrow Queries (`useEscrowQueries.ts`)
 
