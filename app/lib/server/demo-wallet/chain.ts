@@ -38,6 +38,8 @@ export interface FundingChain {
   confirm(signature: string, blockhash: Blockhash): Promise<Confirmation>;
   /** A sent transaction's state now, for a repeated request. */
   status(signature: string): Promise<"confirmed" | "failed" | "unknown">;
+  /** The confirmed block height, to tell when a blockhash has expired. */
+  blockHeight(): Promise<number>;
 }
 
 export type FundingConnection = Pick<
@@ -49,6 +51,7 @@ export type FundingConnection = Pick<
   | "sendRawTransaction"
   | "confirmTransaction"
   | "getSignatureStatuses"
+  | "getBlockHeight"
 >;
 
 /** How long a request waits for confirmation before answering 202. */
@@ -121,4 +124,6 @@ export const createFundingChain = (
       ? "confirmed"
       : "unknown";
   },
+
+  blockHeight: () => connection.getBlockHeight("confirmed"),
 });

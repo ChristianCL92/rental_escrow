@@ -114,6 +114,8 @@ export class FakeFundingChain implements FundingChain {
   confirmation: Confirmation | Error = "confirmed";
   /** What status answers for a repeated request. */
   later: "confirmed" | "failed" | "unknown" = "confirmed";
+  /** The current block height; blockhashes here last until 1,000. */
+  height = 0;
   failing = false;
   sendFails = false;
 
@@ -187,6 +189,11 @@ export class FakeFundingChain implements FundingChain {
   status = async () => {
     this.call("status");
     return this.later;
+  };
+
+  blockHeight = async () => {
+    this.call("blockHeight");
+    return this.height;
   };
 }
 

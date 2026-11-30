@@ -11,6 +11,7 @@ import { MAINNET_USDC_MINT } from "./config";
 import {
   DAILY_CAP_REACHED,
   fundDemoWallet,
+  FUNDING_FAILED,
   FUNDING_MEMO,
   IN_PROGRESS,
   ipLimitReached,
@@ -46,6 +47,14 @@ const fund = (env: Env, demo = Keypair.generate(), ip = IP) =>
   fundDemoWallet(request(env, demo, ip), env.deps);
 
 const FUNDED = { status: "funded", sol: 0.03, usdc: 500 };
+
+/** Takes back what the fake chain applied when a transaction was sent. */
+const unland = (env: Env, demo: Keypair) => {
+  env.chain.accounts.delete(demo.publicKey.toBase58());
+  env.chain.accounts.delete(
+    getAssociatedTokenAddressSync(TEST_MINT, demo.publicKey).toBase58(),
+  );
+};
 
 describe("funding a demo wallet (POST /api/demo-wallet/fund)", () => {
   test("a fresh, signed demo wallet gets 0.03 SOL and 500 test USDC in one transaction", async () => {
@@ -461,6 +470,48 @@ describe("sending and confirming", () => {
     expect((await fund(env, demo)).status).toBe(200);
     expect(env.chain.calls.filter((call) => call === "status")).toHaveLength(2);
     expect(env.chain.sent).toHaveLength(1);
+  });
+
+  test("a sent transaction that later failed on chain gives the address back", async () => {
+    const env = fundingSetup();
+    env.chain.confirmation = "timeout";
+    const demo = Keypair.generate();
+    expect((await fund(env, demo)).status).toBe(202);
+    // It landed with an error, so nothing moved.
+    unland(env, demo);
+
+    env.chain.later = "failed";
+    expect(await fund(env, demo)).toEqual({
+      status: 502,
+      body: { error: FUNDING_FAILED },
+    });
+    env.chain.confirmation = "confirmed";
+    expect(await fund(env, demo)).toMatchObject({ status: 200, body: FUNDED });
+    expect(env.chain.sent).toHaveLength(2);
+  });
+
+  test("a sent transaction that never landed gives the address back once its blockhash expired", async () => {
+    const env = fundingSetup();
+    env.chain.confirmation = "timeout";
+    const demo = Keypair.generate();
+    expect((await fund(env, demo)).status).toBe(202);
+    // The RPC dropped it.
+    unland(env, demo);
+    env.chain.later = "unknown";
+
+    // Until its last valid block height it may still land.
+    env.chain.height = 1_000;
+    expect((await fund(env, demo)).status).toBe(202);
+    expect(env.chain.sent).toHaveLength(1);
+
+    env.chain.height = 1_001;
+    expect(await fund(env, demo)).toEqual({
+      status: 503,
+      body: { error: UNAVAILABLE },
+    });
+    env.chain.confirmation = "confirmed";
+    expect(await fund(env, demo)).toMatchObject({ status: 200, body: FUNDED });
+    expect(env.chain.sent).toHaveLength(2);
   });
 
   test("an error while confirming still answers 202: it was sent", async () => {

@@ -19,6 +19,8 @@ const connection = (
     confirmTransaction: ({ abortSignal }: { abortSignal: AbortSignal }) =>
       confirm(abortSignal),
     getSignatureStatuses: async () => ({ value: statuses }),
+    getBlockHeight: async (commitment: string) =>
+      commitment === "confirmed" ? 42 : -1,
     getMultipleAccountsInfo: async (keys: PublicKey[]) =>
       keys.map((key, i) =>
         i === 0 ? { lamports: 7, owner: key, data: Buffer.from([1]) } : null,
@@ -88,6 +90,11 @@ describe("the funding chain adapter", () => {
     expect(await status({ err: {}, confirmationStatus: "confirmed" })).toBe(
       "failed",
     );
+  });
+
+  test("reads the confirmed block height", async () => {
+    const chain = createFundingChain(connection(async () => ({})));
+    expect(await chain.blockHeight()).toBe(42);
   });
 
   test("maps accounts to plain values", async () => {

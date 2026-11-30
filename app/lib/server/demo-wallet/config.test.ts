@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { utils } from "@coral-xyz/anchor";
 import { Keypair } from "@solana/web3.js";
 import {
@@ -23,14 +23,8 @@ describe("the funding wallet's key", () => {
     );
   });
 
-  test("also reads the base58 form wallets export", () => {
-    const base58 = utils.bytes.bs58.encode(funder.secretKey);
-    expect(parseFunderKey(base58)?.publicKey.equals(funder.publicKey)).toBe(
-      true,
-    );
-  });
-
-  test("is null for anything else", () => {
+  test("is null for anything else, without echoing the value", () => {
+    const logged = [spyOn(console, "error"), spyOn(console, "log")];
     const tampered = Array.from(funder.secretKey);
     tampered[40] ^= 1; // the public half no longer matches the secret
     for (const value of [
@@ -44,9 +38,14 @@ describe("the funding wallet's key", () => {
       JSON.stringify(tampered),
       "[not json",
       "0OIl",
+      utils.bytes.bs58.encode(funder.secretKey),
       utils.bytes.bs58.encode(funder.secretKey.slice(0, 32)),
     ]) {
       expect(parseFunderKey(value)).toBeNull();
+    }
+    for (const spy of logged) {
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
     }
   });
 });

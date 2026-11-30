@@ -70,10 +70,21 @@ export interface FundingRequest {
   ip: string;
 }
 
-/** What is stored per address and returned to a repeated request. */
+interface Funding {
+  signature: string;
+  sol: number;
+  usdc: number;
+}
+
+/**
+ * What is stored per address and returned to a repeated request. A sent
+ * record keeps when its blockhash expires, so a transaction that never
+ * landed can give the address back.
+ */
 type FundingRecord =
   | { status: "pending" }
-  | { status: "sent" | "funded"; signature: string; sol: number; usdc: number };
+  | ({ status: "sent"; lastValidBlockHeight: number } & Funding)
+  | ({ status: "funded" } & Funding);
 
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -102,6 +113,8 @@ export const RESTING =
 export const UNAVAILABLE =
   "We couldn't set up a demo wallet right now. Please try again in a moment.";
 export const NOT_FRESH = "Only a brand-new demo wallet can be funded.";
+export const FUNDING_FAILED =
+  "The funding transaction failed. Please try again.";
 export const IN_PROGRESS =
   "This demo wallet is already being funded. Please wait a moment.";
 export const DAILY_CAP_REACHED =
@@ -149,8 +162,21 @@ const servedMint = (config: FundingConfig): PublicKey | null => {
 
 const fundedReply = (record: FundingRecord): ServiceResult => {
   if (record.status === "pending") return fail(409, IN_PROGRESS);
-  return reply(record.status === "funded" ? 200 : 202, record);
+  const { status, signature, sol, usdc } = record;
+  return reply(status === "funded" ? 200 : 202, {
+    status,
+    signature,
+    sol,
+    usdc,
+  });
 };
+
+const asFunded = ({ signature, sol, usdc }: Funding): FundingRecord => ({
+  status: "funded",
+  signature,
+  sol,
+  usdc,
+});
 
 const parseRecord = (value: string): FundingRecord => {
   try {
@@ -170,7 +196,9 @@ const parseRecord = (value: string): FundingRecord => {
 
 /**
  * The answer for an address that was already handled. A transaction that
- * was still confirming is looked up again, so a retry sees it land.
+ * was still confirming is looked up again, so a retry sees it land. One
+ * that failed, or never landed before its blockhash expired, gives the
+ * address back; the freshness check still stops a second funding.
  */
 const repeatReply = async (
   stored: string,
@@ -179,20 +207,37 @@ const repeatReply = async (
 ): Promise<ServiceResult> => {
   const record = parseRecord(stored);
   if (record.status !== "sent") return fundedReply(record);
+  const chain = deps.chain();
   let state: "confirmed" | "failed" | "unknown";
+  let expired: boolean;
   try {
-    state = await deps.chain().status(record.signature);
+    // The height first: a transaction that lands before it is read is
+    // then seen by the status check.
+    const height = await chain.blockHeight();
+    expired = height > record.lastValidBlockHeight;
+    state = await chain.status(record.signature);
   } catch (error) {
     console.error("demo wallet status check failed:", error);
     return fundedReply(record);
   }
-  if (state !== "confirmed") return fundedReply(record);
-  const funded: FundingRecord = { ...record, status: "funded" };
-  await quietly(
-    "record update",
-    deps.store().put(recordKey, JSON.stringify(funded), RECORD_TTL_MS),
-  );
-  return fundedReply(funded);
+  const store = deps.store();
+  if (state === "confirmed") {
+    const funded = asFunded(record);
+    await quietly(
+      "record update",
+      store.put(recordKey, JSON.stringify(funded), RECORD_TTL_MS),
+    );
+    return fundedReply(funded);
+  }
+  if (state === "failed") {
+    await quietly("record release", store.remove(recordKey));
+    return fail(502, FUNDING_FAILED);
+  }
+  if (expired) {
+    await quietly("record release", store.remove(recordKey));
+    return fail(503, UNAVAILABLE);
+  }
+  return fundedReply(record);
 };
 
 interface Slot {
@@ -510,6 +555,7 @@ const claimAndSend = async ({
     signature: utils.bytes.bs58.encode(transaction.signature!),
     sol: config.solLamports / LAMPORTS_PER_SOL,
     usdc: Number(config.usdcUnits) / 10 ** config.usdcDecimals,
+    lastValidBlockHeight: blockhash.lastValidBlockHeight,
   };
   try {
     await chain.send(transaction);
@@ -533,7 +579,7 @@ const claimAndSend = async ({
   }
   switch (outcome) {
     case "confirmed": {
-      const funded: FundingRecord = { ...record, status: "funded" };
+      const funded = asFunded(record);
       await quietly(
         "record write",
         store.put(recordKey, JSON.stringify(funded), RECORD_TTL_MS),
@@ -544,7 +590,7 @@ const claimAndSend = async ({
       // Landed with an error, so nothing moved; the address may try again.
       console.error("demo wallet funding transaction failed on chain");
       await unclaim();
-      return refuse(502, "The funding transaction failed. Please try again.");
+      return refuse(502, FUNDING_FAILED);
     case "expired":
       // Can no longer land; the address may try again.
       await unclaim();

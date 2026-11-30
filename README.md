@@ -253,7 +253,7 @@ Push/PR to main → Install toolchain → Setup wallet → anchor test
 | `UPSTASH_REDIS_REST_URL`        | Server | Rate limiting, used signatures, sessions   |
 | `UPSTASH_REDIS_REST_TOKEN`      | Server | Rate limiting, used signatures, sessions   |
 | `DEMO_WALLET_ENABLED`           | Server | Turns on demo wallet funding (`true`); the route answers 404 without it |
-| `DEMO_FUNDER_SECRET_KEY`        | Server | Funding wallet key: the `solana-keygen` JSON list of 64 numbers (base58 also accepted) |
+| `DEMO_FUNDER_SECRET_KEY`        | Server | Funding wallet key: the `solana-keygen` JSON list of 64 numbers |
 | `SOLANA_RPC_URL`                | Server | Optional dedicated devnet RPC for the server; defaults to the public devnet endpoint |
 | `SOLANA_KEYPAIR`                | CI     | GitHub Actions secret for test wallet      |
 

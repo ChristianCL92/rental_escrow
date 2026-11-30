@@ -1,4 +1,3 @@
-import { utils } from "@coral-xyz/anchor";
 import { WalletAdapterNetwork } from "@solana/wallet-adapter-base";
 import { Keypair } from "@solana/web3.js";
 import { USDC_DECIMALS } from "@/lib/booking/escrow";
@@ -66,24 +65,18 @@ const isByte = (value: unknown) =>
 
 /**
  * The funding wallet from DEMO_FUNDER_SECRET_KEY: the JSON list of 64
- * numbers that `solana-keygen` writes, or the same 64 bytes in base58 as
- * browser wallets export them. Null for anything else, including a key
- * whose public half does not match its secret. Never echoes the value.
+ * numbers that `solana-keygen` writes. Null for anything else, including a
+ * key whose public half does not match its secret. Never echoes the value.
  */
 export const parseFunderKey = (value: string | undefined): Keypair | null => {
   const text = value?.trim();
   if (!text) return null;
   try {
-    let bytes: Uint8Array;
-    if (text.startsWith("[")) {
-      const list: unknown = JSON.parse(text);
-      if (!Array.isArray(list) || !list.every(isByte)) return null;
-      bytes = Uint8Array.from(list as number[]);
-    } else {
-      bytes = Uint8Array.from(utils.bytes.bs58.decode(text));
+    const list: unknown = JSON.parse(text);
+    if (!Array.isArray(list) || list.length !== 64 || !list.every(isByte)) {
+      return null;
     }
-    if (bytes.length !== 64) return null;
-    return Keypair.fromSecretKey(bytes);
+    return Keypair.fromSecretKey(Uint8Array.from(list as number[]));
   } catch {
     return null;
   }
