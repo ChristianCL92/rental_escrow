@@ -45,7 +45,7 @@ test.describe("Navigation", () => {
   ]) {
     test(`pages start below the fixed nav on ${name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      for (const path of ["/", "/properties/room-001", "/bookings"]) {
+      for (const path of ["/", "/properties/room-001", "/bookings", "/demo"]) {
         await page.goto(path);
         // The site nav comes first; the booking calendar has a <nav> too.
         const nav = (await page.locator("nav").first().boundingBox())!;

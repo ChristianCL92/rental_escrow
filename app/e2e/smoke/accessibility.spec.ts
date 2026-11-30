@@ -43,6 +43,7 @@ test.describe("Keyboard and screen-reader basics", () => {
     "/properties/apartment-cave",
     "/bookings",
     "/tools/marketing",
+    "/demo",
   ]) {
     test(`${path} has one main landmark and one h1`, async ({ page }) => {
       await page.goto(path);
