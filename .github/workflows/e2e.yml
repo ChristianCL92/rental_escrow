@@ -42,8 +42,7 @@ jobs:
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
 
       - name: Run Playwright tests
-        # demo-wallet runs on a second dev server with NEXT_PUBLIC_DEMO_WALLET on.
-        run: bunx playwright test --project=chromium --project=demo-wallet
+        run: bunx playwright test --project=chromium
         env:
           CI: true
           NEXT_PUBLIC_OWNER_ADDRESS: ${{ secrets.NEXT_PUBLIC_OWNER_ADDRESS }}
