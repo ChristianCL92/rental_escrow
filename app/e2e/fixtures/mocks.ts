@@ -1,4 +1,5 @@
 import type { Page, Request } from "@playwright/test";
+import { ACCOUNT_SIZE, AccountLayout } from "@solana/spl-token";
 import { PublicKey } from "@solana/web3.js";
 import idl from "../../lib/idl/rental_escrow.json";
 
@@ -41,6 +42,13 @@ export interface MockState {
   paymentSendAborted: boolean;
   /** Block height checks made after the payment send was dropped. */
   settleChecks: number;
+  /**
+   * How POST /api/demo-wallet/fund answers: 200 funded, 202 sent but not
+   * yet confirmed, 503 "resting" (the funding wallet is low).
+   */
+  demoFundStatus: 200 | 202 | 503;
+  /** The demo wallet holds its test SOL and test USDC. */
+  demoFunded: boolean;
 }
 
 export interface ApiRequest {
@@ -70,6 +78,8 @@ export const createMockState = (
   paymentSendFails: false,
   paymentSendAborted: false,
   settleChecks: 0,
+  demoFundStatus: 200,
+  demoFunded: false,
   ...overrides,
 });
 
@@ -130,6 +140,54 @@ const escrowAccount = (guestAddress: string) => {
   };
 };
 
+/** Devnet's genesis hash; the demo wallet refuses any other cluster. */
+const DEVNET_GENESIS_HASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+
+/** The funding transaction the mocked funding route reports. */
+export const DEMO_FUNDING_SIGNATURE =
+  "5FundDemoWa11etSignature1111111111111111111111111111111111111111111111111111111111111";
+
+const DEMO_LAMPORTS = 30_000_000;
+const DEMO_USDC_UNITS = BigInt(500_000_000);
+
+/** A funded demo wallet's test USDC account. */
+const tokenAccount = () => {
+  const data = Buffer.alloc(ACCOUNT_SIZE);
+  AccountLayout.encode(
+    {
+      mint: PublicKey.default,
+      owner: PublicKey.default,
+      amount: DEMO_USDC_UNITS,
+      delegateOption: 0,
+      delegate: PublicKey.default,
+      state: 1,
+      isNativeOption: 0,
+      isNative: BigInt(0),
+      delegatedAmount: BigInt(0),
+      closeAuthorityOption: 0,
+      closeAuthority: PublicKey.default,
+    },
+    data,
+  );
+  return {
+    data: [data.toString("base64"), "base64"],
+    executable: false,
+    lamports: 2_039_280,
+    owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    rentEpoch: 0,
+    space: ACCOUNT_SIZE,
+  };
+};
+
+const systemAccount = (lamports: number) => ({
+  data: ["", "base64"],
+  executable: false,
+  lamports,
+  owner: "11111111111111111111111111111111",
+  rentEpoch: 0,
+  space: 0,
+});
+
 const RPC_URL = /^https:\/\/api\.devnet\.solana\.com\/?$/;
 const WS_URL = /^wss:\/\/api\.devnet\.solana\.com\/?$/;
 
@@ -138,7 +196,12 @@ type RpcCall = { id: number | string; method: string; params?: unknown[] };
 const rpcResult = (state: MockState, call: RpcCall): unknown => {
   const context = { slot: 100 };
   switch (call.method) {
-    case "getAccountInfo":
+    case "getAccountInfo": {
+      // The guest's real escrow data, for screens that read it.
+      const escrow = state.escrowGuest && escrowAccount(state.escrowGuest);
+      if (escrow && call.params?.[0] === escrow.pubkey) {
+        return { context, value: escrow.account };
+      }
       if (
         state.paymentSendAborted &&
         state.paymentSendFails === "checks-fail"
@@ -161,6 +224,23 @@ const rpcResult = (state: MockState, call: RpcCall): unknown => {
               space: 98,
             }
           : null,
+      };
+    }
+    case "getGenesisHash":
+      return DEVNET_GENESIS_HASH;
+    case "getBalance":
+      return { context, value: state.demoFunded ? DEMO_LAMPORTS : 0 };
+    case "getMultipleAccounts":
+      // The demo wallet's balances: its own account, then its test USDC.
+      return {
+        context,
+        value: ((call.params?.[0] as string[]) ?? []).map((_, i) =>
+          !state.demoFunded
+            ? null
+            : i === 0
+              ? systemAccount(DEMO_LAMPORTS)
+              : tokenAccount(),
+        ),
       };
     case "getLatestBlockhash":
       return {
@@ -372,5 +452,29 @@ export const mockBookingApi = async (page: Page, state: MockState) => {
       default:
         return route.fulfill(json(200, { booking: { id: "booking-1" } }));
     }
+  });
+};
+
+const RESTING =
+  "Demo wallets are resting right now. Message me on LinkedIn and I'll set you up.";
+
+/** POST /api/demo-wallet/fund, answering as `state.demoFundStatus` says. */
+export const mockDemoWalletFunding = async (page: Page, state: MockState) => {
+  await page.route("**/api/demo-wallet/fund", (route) => {
+    record(state, route.request());
+    if (state.demoFundStatus === 503) {
+      return route.fulfill(json(503, { error: RESTING }));
+    }
+    // Sent either way; a 202 just has not seen the confirmation yet.
+    state.demoFunded = true;
+    const status = state.demoFundStatus === 200 ? "funded" : "sent";
+    return route.fulfill(
+      json(state.demoFundStatus, {
+        status,
+        signature: DEMO_FUNDING_SIGNATURE,
+        sol: 0.03,
+        usdc: 500,
+      }),
+    );
   });
 };

@@ -85,6 +85,7 @@ rental_escrow/
 │   ├── proxy.ts                           # Per-route rate limiting (Next 16 middleware)
 │   ├── components/
 │   │   ├── BookingCard.tsx                # Date picker + escrow creation
+│   │   ├── demo-wallet/                   # Demo wallet UI: setup, confirmations, menu
 │   │   ├── GuestBookings.tsx              # Booking card with cancel/view tx
 │   │   ├── PropertyCard.tsx               # Property listing card
 │   │   ├── ImageCarousel.tsx              # Multi-image viewer
@@ -107,6 +108,7 @@ rental_escrow/
 │   │   ├── llm.ts                         # Anthropic call, single swappable seam
 │   │   ├── marketing/schema.ts            # Zod output contract for generated copy
 │   │   ├── marketing/schema.test.ts       # Unit tests for the contract
+│   │   ├── demo-wallet/                   # Demo wallet adapter, signing policy, key storage
 │   │   ├── server/demo-wallet/            # Demo wallet funding service + tests
 │   │   ├── ratelimit.ts                   # Upstash limiters (bookings, marketing, demo wallet)
 │   │   └── utils.ts                       # Helpers
@@ -181,7 +183,7 @@ Open [http://localhost:3000](http://localhost:3000) and connect your wallet.
 
 ### 6. Test the booking flow
 
-1. Connect a Solana wallet with devnet USDC
+1. Connect a Solana wallet with devnet USDC, or, with `NEXT_PUBLIC_DEMO_WALLET` on, click "Try with a demo wallet"
 2. Browse properties and select dates
 3. Create an escrow (locks USDC on-chain + creates pending booking in DB)
 4. After check-in date, the owner releases payment from the admin dashboard
@@ -252,6 +254,7 @@ Push/PR to main → Install toolchain → Setup wallet → anchor test
 | `ANTHROPIC_API_KEY`             | Server | Marketing copy generation (never sent to the browser) |
 | `UPSTASH_REDIS_REST_URL`        | Server | Rate limiting, used signatures, sessions   |
 | `UPSTASH_REDIS_REST_TOKEN`      | Server | Rate limiting, used signatures, sessions   |
+| `NEXT_PUBLIC_DEMO_WALLET`       | Client | Shows the demo wallet and its "Try with a demo wallet" buttons (`on`); off when unset |
 | `DEMO_WALLET_ENABLED`           | Server | Turns on demo wallet funding (`true`); the route answers 404 without it |
 | `DEMO_FUNDER_SECRET_KEY`        | Server | Funding wallet key: the `solana-keygen` JSON list of 64 numbers |
 | `SOLANA_RPC_URL`                | Server | Optional dedicated devnet RPC for the server; defaults to the public devnet endpoint |
@@ -263,10 +266,21 @@ open and requests are allowed through, rather than taking the API down with it.
 Signed booking requests fail closed instead: without Upstash the server cannot
 tell a reused signature from a new one, so it refuses them.
 
-## Demo Wallet Funding
+## Demo Wallet
 
-`POST /api/demo-wallet/fund` fills a brand-new demo wallet with 0.03 devnet SOL and 500 test USDC from a dedicated funding wallet, so a visitor can try the booking flow without their own wallet.
-The demo wallet itself, created in the browser, is not built yet; this route is its server side.
+A visitor can try the whole guest side (book, see the booking, cancel for a refund) with a demo wallet: a key made in their browser and filled with test money by the server, so there is nothing to install and no crypto to own.
+It is off unless `NEXT_PUBLIC_DEMO_WALLET` is `on` (the buttons and wording) and `DEMO_WALLET_ENABLED` is set (the funding route); with the client flag off the site behaves as if it did not exist.
+
+- **Made on a click.** "Try with a demo wallet" (in the banner, the booking card and My Bookings) or choosing "El Solar demo wallet" in the wallet picker creates the key with `Keypair.generate()`; nothing is created on page load, and a reload only reconnects a key the browser already holds.
+- **Kept in this browser.** The key lives in `localStorage` under `el-solar:demo-wallet:v1` and never leaves the browser; a browser that blocks storage gets "Demo wallet unavailable in this browser".
+- **Devnet only.** The adapter refuses to connect unless the RPC's genesis hash is devnet's.
+- **Signs silently, asks before money moves.** It signs El Solar's free messages and the escrow account setup by itself, shows an in-app confirmation before the payment into escrow (`initialize`) and the refund (`cancel_booking`), and refuses everything else ("The demo wallet only signs El Solar bookings."). The policy is `lib/demo-wallet/policy.ts`.
+- **Shorter stays.** Demo wallets book at most 7 nights, checking in within the next 90 days; `POST /api/bookings` (the hold) and `PATCH /api/bookings` (confirming a payment whose hold ran out) enforce it for any address the funding route has funded, and the calendar shows it.
+- **No top-ups.** Cancelling returns the test USDC and the account rent; "Forget demo wallet" in its menu deletes the key, after warning about upcoming bookings.
+
+### Funding
+
+`POST /api/demo-wallet/fund` fills a brand-new demo wallet with 0.03 devnet SOL and 500 test USDC from a dedicated funding wallet; the browser calls it the first time a demo wallet connects.
 
 - **Off by default.** The route answers 404 unless `DEMO_WALLET_ENABLED` is set, the app is on devnet, the RPC's genesis hash is devnet's, and the mint is not mainnet USDC.
 - **Signed by the demo key.** The body is `{ address, auth }`, where `auth` is the wallet's signature of a "fund" message for that address; each signature works once.
@@ -361,11 +375,13 @@ Pick a property, choose a channel, press Generate.
 
 ### Try the booking flow
 
-Everything else needs a Solana wallet on devnet.
+With the demo wallet switched on (`NEXT_PUBLIC_DEMO_WALLET`), click "Try with a demo wallet": your browser gets a wallet with free test SOL and test USDC, with nothing to install.
+
+Otherwise, the booking flow needs a Solana wallet on devnet.
 
 > Connect any Solana wallet to test the booking flow on devnet.
 
-> Want to test the full flow? Reach out and I'll send you devnet USDC — [LinkedIn](https://www.linkedin.com/in/chrlono/)
+> Want to test the full flow with your own wallet? Reach out and I'll send you devnet USDC — [LinkedIn](https://www.linkedin.com/in/chrlono/)
 
 ## Documentation
 

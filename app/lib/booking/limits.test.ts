@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { Keypair } from "@solana/web3.js";
 import {
+  DEMO_MAX_DAYS_AHEAD,
+  DEMO_MAX_NIGHTS,
+  demoStayError,
   isWalletAddress,
+  lastDemoCheckInDay,
   lastBookableDay,
   MAX_NIGHTS,
   parseDay,
@@ -105,5 +109,31 @@ describe("wallet addresses", () => {
     // An escrow PDA is a valid address but no wallet can sign for it.
     const pda = escrowAddress(Keypair.generate().publicKey, 1).toBase58();
     expect(isWalletAddress(pda)).toBe(false);
+  });
+});
+
+describe("demo wallet stay limits", () => {
+  const demo = (checkInDate: string, checkOutDate: string) =>
+    demoStayError({ apartmentId: 1, checkInDate, checkOutDate }, NOW);
+
+  test(`allows ${DEMO_MAX_NIGHTS} nights and refuses 8`, () => {
+    expect(demo("2026-12-01", "2026-12-08")).toBeNull();
+    expect(demo("2026-12-01", "2026-12-09")).toBe(
+      "Demo wallets can book at most 7 nights per stay.",
+    );
+  });
+
+  test(`allows a check-in ${DEMO_MAX_DAYS_AHEAD} days ahead and refuses 91`, () => {
+    // NOW is 2026-11-23; 90 days later is 2027-02-21.
+    expect(lastDemoCheckInDay(NOW)).toBe("2027-02-21");
+    expect(demo("2027-02-21", "2027-02-23")).toBeNull();
+    expect(demo("2027-02-22", "2027-02-23")).toBe(
+      "Demo wallets can book a check-in within the next 90 days.",
+    );
+  });
+
+  test("counts days from the UTC day, whatever the time of day", () => {
+    const lateEvening = Date.parse("2026-11-23T23:59:59.000Z");
+    expect(lastDemoCheckInDay(lateEvening)).toBe("2027-02-21");
   });
 });

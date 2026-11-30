@@ -37,6 +37,7 @@ import {
   OverlapError,
 } from "./bookings-repo";
 import { createEscrowChain, RpcConnection } from "./chain";
+import type { DemoWalletRegistry } from "./demo-wallet/registry";
 import { stayAmount } from "./escrow-proof";
 
 export const NOW = Date.parse("2026-11-23T12:00:00.000Z");
@@ -369,21 +370,42 @@ export const signAs = (
   return { wallet, issuedAt, nonce, signature: toBase64(signature) };
 };
 
+/** The funded demo wallets, as the funding route's records would show. */
+export const memoryDemoWallets = () => {
+  const registry: DemoWalletRegistry & {
+    funded: Set<string>;
+    failing: boolean;
+    lookups: number;
+  } = {
+    funded: new Set(),
+    failing: false,
+    lookups: 0,
+    isDemoWallet: async (address) => {
+      registry.lookups += 1;
+      if (registry.failing) throw new Error("store down");
+      return registry.funded.has(address);
+    },
+  };
+  return registry;
+};
+
 export const setup = () => {
   const clock = new Clock();
   const repo = memoryRepo(clock);
   const store = memoryAuthStore(clock);
   const rpc = new FakeRpc();
   const chain = createEscrowChain(rpc);
+  const demoWallets = memoryDemoWallets();
   const deps: ServiceDeps = {
     repo: () => repo,
     chain: () => chain,
     store: () => store,
+    demoWallets: () => demoWallets,
     now: () => clock.now,
     sleep: async () => {},
     openEscrows: new Map(),
   };
-  return { clock, repo, store, rpc, chain, deps };
+  return { clock, repo, store, rpc, chain, demoWallets, deps };
 };
 
 /** Two nights, a week after NOW. */

@@ -23,6 +23,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { shortenAddress } from "@/lib/solana/address";
 import ConnectWalletButton from "./ConnectWalletButton";
+import DemoWalletMenu from "@/components/demo-wallet/DemoWalletMenu";
+import { useDemoWallet } from "@/components/demo-wallet/DemoWalletProvider";
 
 /**
  * The nav's wallet control: "Connect wallet" when disconnected; once
@@ -32,6 +34,7 @@ import ConnectWalletButton from "./ConnectWalletButton";
 const WalletMenu = () => {
   const { publicKey, wallet, connected, disconnect } = useWallet();
   const { setVisible } = useWalletModal();
+  const { isDemo } = useDemoWallet();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -43,6 +46,8 @@ const WalletMenu = () => {
   if (!connected || !publicKey) {
     return <ConnectWalletButton variant="secondary" />;
   }
+
+  if (isDemo) return <DemoWalletMenu wallet={publicKey} />;
 
   const address = publicKey.toBase58();
 

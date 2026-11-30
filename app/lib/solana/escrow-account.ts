@@ -78,12 +78,23 @@ export const decodeInitialize = (data: Uint8Array): InitializeArgs | null => {
   }
 };
 
+/** The name of an escrow program instruction, such as "initialize", or null. */
+export const escrowInstructionName = (data: Uint8Array): string | null => {
+  try {
+    return coder.instruction.decode(Buffer.from(data))?.name ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/** An account's position in one of the program's instructions, from the IDL. */
+export const accountIndex = (instruction: string, account: string): number =>
+  idl.instructions
+    .find((ix) => ix.name === instruction)!
+    .accounts.findIndex((entry) => entry.name === account);
+
 /** Account positions in `initialize`, from the IDL. */
 export const INITIALIZE_ACCOUNTS = {
-  escrow: idl.instructions
-    .find((ix) => ix.name === "initialize")!
-    .accounts.findIndex((account) => account.name === "escrow_account"),
-  guest: idl.instructions
-    .find((ix) => ix.name === "initialize")!
-    .accounts.findIndex((account) => account.name === "guest"),
+  escrow: accountIndex("initialize", "escrow_account"),
+  guest: accountIndex("initialize", "guest"),
 };

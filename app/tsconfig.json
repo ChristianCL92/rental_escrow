@@ -28,7 +28,9 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    "**/*.mts",
+    ".next-demo-wallet/types/**/*.ts",
+    ".next-demo-wallet/dev/types/**/*.ts"
   ],
   "exclude": ["node_modules", "**/*.test.ts"]
 }

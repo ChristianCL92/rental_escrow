@@ -230,3 +230,75 @@ describe("errorDetail", () => {
     expect(errorDetail(undefined)).toBe("Unknown error");
   });
 });
+
+describe("demo wallet copy", () => {
+  // What the demo wallet throws when the guest declines in the app.
+  const declined = Object.assign(
+    new WalletSignTransactionError("User rejected the request."),
+    { code: 4001 },
+  );
+  const noSol = new SendTransactionError("Simulation failed", [
+    "Transfer: insufficient lamports 100, need 2039280",
+  ]);
+  const noUsdc = new SendTransactionError("Simulation failed", [
+    "Program log: Error: insufficient funds",
+  ]);
+
+  it("says the guest cancelled the payment, not 'in your wallet'", () => {
+    const result = describeBookingError(declined, {
+      stage: "payment",
+      demoWallet: true,
+    });
+    expect(result.title).toBe(
+      "You cancelled the payment - no test USDC was charged",
+    );
+    expect(result.message).not.toContain("wallet");
+    // Phantom users keep the existing wording.
+    expect(describeBookingError(declined, { stage: "payment" }).title).toBe(
+      "You cancelled in your wallet - no USDC was charged",
+    );
+  });
+
+  it("points an out-of-money demo wallet at its bookings, not a faucet", () => {
+    const sol = describeBookingError(noSol, {
+      stage: "account",
+      demoWallet: true,
+    });
+    expect(sol.title).toBe("This demo wallet is out of test SOL");
+    expect(sol.message).toContain("no top-ups");
+    expect(sol.action).toBe("my-bookings");
+
+    const usdc = describeBookingError(noUsdc, {
+      stage: "payment",
+      totalUsdc: 600,
+      demoWallet: true,
+    });
+    expect(usdc.title).toBe("Not enough test USDC in this demo wallet");
+    expect(usdc.message).toContain("This stay costs 600 test USDC.");
+    expect(usdc.action).toBe("my-bookings");
+  });
+
+  it("a declined refund keeps the booking", () => {
+    const result = describeCancelError(declined, { demoWallet: true });
+    expect(result.title).toBe("You kept your booking - nothing changed");
+    expect(result.message).toContain("test USDC is still in escrow");
+  });
+
+  it("a cancel without test SOL says so without a faucet", () => {
+    const result = describeCancelError(noSol, { demoWallet: true });
+    expect(result.title).toBe("This demo wallet is out of test SOL");
+    expect(result.action).toBeUndefined();
+  });
+
+  it("explains a demo stay limit from the server as a date problem", () => {
+    const result = describeBookingError(
+      new ApiError("Demo wallets can book at most 7 nights per stay.", 400),
+      { stage: "reserving", demoWallet: true },
+    );
+    expect(result.title).toBe("These dates can't be booked");
+    expect(result.message).toBe(
+      "Demo wallets can book at most 7 nights per stay. Nothing was charged.",
+    );
+    expect(result.action).toBe("pick-dates");
+  });
+});

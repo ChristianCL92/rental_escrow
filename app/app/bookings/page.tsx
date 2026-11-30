@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import useGuestBookings from "@/hooks/useGuestBookings";
 import GuestBookings from "@/components/GuestBookings";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useBookingAPI from "@/hooks/useBookingAPI";
 import ConnectWalletButton from "@/components/wallet/ConnectWalletButton";
 import WalletHelp from "@/components/wallet/WalletHelp";
@@ -21,6 +21,8 @@ import ErrorDetails from "@/components/booking/ErrorDetails";
 import BookingErrorAlert from "@/components/booking/BookingErrorAlert";
 import { describeSignInError, errorDetail } from "@/lib/booking/errors";
 import { SESSION_TTL_MS } from "@/lib/booking/auth-message";
+import { useDemoWallet } from "@/components/demo-wallet/DemoWalletProvider";
+import TryDemoWalletButton from "@/components/demo-wallet/TryDemoWalletButton";
 
 export const GuestPage = () => {
   const {
@@ -45,10 +47,27 @@ export const GuestPage = () => {
     signInReset,
   } = useGuestBookings();
 
-  const { connected } = useWallet();
+  const { connected, publicKey } = useWallet();
+  const { enabled: demoOffered, isDemo } = useDemoWallet();
   const [cancelId, setCancelId] = useState<number | null>(null);
   const [failedCancelId, setFailedCancelId] = useState<number | null>(null);
   const { cancelRecord } = useBookingAPI();
+
+  // The demo wallet signs El Solar's free messages by itself, so it signs
+  // in without a button: each time its session ends, and not again after a
+  // failure.
+  const autoSignedIn = useRef<string | null>(null);
+  const wallet = publicKey?.toBase58() ?? null;
+  useEffect(() => {
+    if (!needsSignIn) {
+      autoSignedIn.current = null;
+      return;
+    }
+    if (!isDemo || !wallet) return;
+    if (autoSignedIn.current === wallet) return;
+    autoSignedIn.current = wallet;
+    signIn();
+  }, [isDemo, needsSignIn, wallet, signIn]);
 
   const handleCancelation = (apartmentId: number, checkInDate: Date) => {
     setCancelId(apartmentId);
@@ -97,10 +116,32 @@ export const GuestPage = () => {
           <p className="mt-2 text-muted-foreground">
             Connect your wallet to view your booking history
           </p>
-          <div className="mt-6 flex justify-center">
+          <div className="mt-6 flex flex-col items-center gap-3">
             <ConnectWalletButton size="lg" />
+            {demoOffered && (
+              <>
+                <TryDemoWalletButton variant="outline" size="lg" />
+                <p className="text-xs text-muted-foreground">
+                  No wallet? Try a demo wallet with free test money.
+                </p>
+              </>
+            )}
           </div>
           <WalletHelp className="mt-4" />
+        </div>
+      </div>
+    );
+  }
+
+  if (needsSignIn && isDemo && !signInError) {
+    return (
+      <div className="container mx-auto px-4 py-16">
+        <div
+          className="mx-auto flex max-w-md items-center justify-center gap-2 text-muted-foreground"
+          role="status"
+        >
+          <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+          Opening your bookings...
         </div>
       </div>
     );
@@ -249,6 +290,7 @@ export const GuestPage = () => {
                 failedCancelId === booking.apartmentId ? cancelError : null
               }
               cancelReset={cancelReset}
+              demoWallet={isDemo}
             />
           );
         })}

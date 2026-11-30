@@ -9,9 +9,11 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { DateRange } from "react-day-picker";
 import {
+  addDays,
   differenceInDays,
   eachDayOfInterval,
   format,
+  min as earliest,
   parseISO,
   startOfDay,
 } from "date-fns";
@@ -28,7 +30,14 @@ import {
   FriendlyError,
   MessageSigningUnsupportedError,
 } from "@/lib/booking/errors";
-import { lastBookableDay, MAX_NIGHTS } from "@/lib/booking/limits";
+import {
+  DEMO_MAX_DAYS_AHEAD,
+  DEMO_MAX_NIGHTS,
+  demoStayError,
+  lastBookableDay,
+  lastDemoCheckInDay,
+  MAX_NIGHTS,
+} from "@/lib/booking/limits";
 import { escrowCheckInTime, formatDeadline } from "@/lib/booking/escrow";
 import { PaymentOutcome } from "@/lib/booking/settle";
 import { nightsLabel } from "@/lib/booking/stay-summary";
@@ -48,6 +57,8 @@ import ErrorDetails from "./booking/ErrorDetails";
 import WalletHelp from "./wallet/WalletHelp";
 import PhoneBookingBar from "./booking/PhoneBookingBar";
 import useMediaQuery, { MD_UP } from "@/hooks/useMediaQuery";
+import { useDemoWallet } from "./demo-wallet/DemoWalletProvider";
+import TryDemoWalletButton from "./demo-wallet/TryDemoWalletButton";
 
 interface BookingProps {
   pricePerNight: number;
@@ -67,6 +78,7 @@ interface BookedDateRange {
 
 const BookingCard = ({ pricePerNight, apartmentId }: BookingProps) => {
   const { connected, connecting, signMessage } = useWallet();
+  const { enabled: demoOffered, isDemo, setup: demoSetup } = useDemoWallet();
   const { setVisible } = useWalletModal();
   const queryClient = useQueryClient();
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
@@ -99,7 +111,14 @@ const BookingCard = ({ pricePerNight, apartmentId }: BookingProps) => {
   } = useBookingAPI();
   // The server refuses stays reaching past this day, so the calendar does
   // not offer them.
-  const [lastDay] = useState(() => parseISO(lastBookableDay(Date.now())));
+  const [openedAt] = useState(() => Date.now());
+  const lastDay = parseISO(lastBookableDay(openedAt));
+  // Demo wallets book shorter, nearer stays; the server checks the same.
+  const lastDemoDay = earliest([
+    lastDay,
+    addDays(parseISO(lastDemoCheckInDay(openedAt)), DEMO_MAX_NIGHTS),
+  ]);
+  const calendarEnd = isDemo ? lastDemoDay : lastDay;
 
   const bookedDatesKey = ["booked-dates", apartmentId];
   const bookedDatesQuery = useQuery<{ bookings: BookedDateRange[] }>({
@@ -135,8 +154,18 @@ const BookingCard = ({ pricePerNight, apartmentId }: BookingProps) => {
 
   const deadline =
     checkIn && nights > 0 ? formatDeadline(escrowCheckInTime(checkIn)) : null;
+  const demoLimit =
+    isDemo && checkIn && checkOut && nights > 0
+      ? demoStayError(
+          toStay({ apartmentId, checkInDate: checkIn, checkOutDate: checkOut }),
+          openedAt,
+        )
+      : null;
   const busy = step !== null && step !== "confirmed";
-  const bookDisabled = connected ? nights === 0 || busy : connecting;
+  const demoPreparing = isDemo && demoSetup.phase === "funding";
+  const bookDisabled = connected
+    ? nights === 0 || busy || !!demoLimit || demoPreparing
+    : connecting;
 
   useEffect(() => {
     if (!revealOutcome || !(step || bookingError || confirmed)) return;
@@ -222,6 +251,7 @@ const BookingCard = ({ pricePerNight, apartmentId }: BookingProps) => {
       let friendly = describeBookingError(error, {
         stage,
         totalUsdc: totalPrice,
+        demoWallet: isDemo,
       });
       const payment = signedPayment as SignedPayment | null;
       if (friendly.paymentMayHaveLanded) {
@@ -287,7 +317,7 @@ const BookingCard = ({ pricePerNight, apartmentId }: BookingProps) => {
   const announcement = confirmed
     ? `Booking confirmed. ${formatUsdc(confirmed.totalUsdc)} is held in escrow until check-in.`
     : step
-      ? stepAnnouncement(step)
+      ? stepAnnouncement(step, isDemo)
       : "";
 
   const buttonContent = !connected ? (
@@ -371,15 +401,29 @@ const BookingCard = ({ pricePerNight, apartmentId }: BookingProps) => {
               ? true
               : [
                   (date) => date < startOfDay(new Date()),
-                  { after: lastDay },
+                  { after: calendarEnd },
                   ...disabledDates,
                 ]
           }
-          max={MAX_NIGHTS}
+          max={isDemo ? DEMO_MAX_NIGHTS : MAX_NIGHTS}
           startMonth={new Date()}
-          endMonth={lastDay}
+          endMonth={calendarEnd}
         />
       </div>
+      {isDemo && (
+        <p
+          className="mt-3 text-sm text-muted-foreground"
+          data-testid="demo-stay-limits"
+        >
+          Demo wallets can book up to {DEMO_MAX_NIGHTS} nights, checking in
+          within the next {DEMO_MAX_DAYS_AHEAD} days.
+        </p>
+      )}
+      {demoLimit && (
+        <p role="alert" className="mt-2 text-sm font-medium text-destructive">
+          {demoLimit} Pick other dates.
+        </p>
+      )}
       {nights > 0 && (
         <div className="mt-4 space-y-2 rounded-lg bg-muted p-4 text-sm">
           <div className="flex justify-between">
@@ -422,7 +466,13 @@ const BookingCard = ({ pricePerNight, apartmentId }: BookingProps) => {
         ref={outcomeRef}
         className="scroll-mt-28 scroll-mb-[calc(var(--phone-booking-bar-height)+env(safe-area-inset-bottom)+1rem)]"
       >
-        {busy && step && <BookingProgress step={step} totalUsdc={totalPrice} />}
+        {busy && step && (
+          <BookingProgress
+            step={step}
+            totalUsdc={totalPrice}
+            demoWallet={isDemo}
+          />
+        )}
         {bookingError && (
           <BookingErrorAlert
             className="mt-4"
@@ -454,6 +504,15 @@ const BookingCard = ({ pricePerNight, apartmentId }: BookingProps) => {
       >
         {buttonContent}
       </Button>
+      {!connected && demoOffered && (
+        <div className="mt-3 text-center">
+          <TryDemoWalletButton variant="outline" size="lg" className="w-full" />
+          <p className="mt-2 text-xs text-muted-foreground">
+            Free test money, nothing to install. Your browser creates the
+            wallet.
+          </p>
+        </div>
+      )}
       {!connected && <WalletHelp className="mt-3 text-center" />}
       <PhoneBookingBar
         pricePerNight={pricePerNight}

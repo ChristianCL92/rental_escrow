@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { HOLD_TTL_MS, SESSION_TTL_MS } from "@/lib/booking/auth-message";
 import { rentTimeForDay } from "@/lib/booking/escrow";
 import {
+  demoStayError,
   isApartmentId,
   parseDay,
   parseStay,
@@ -16,6 +17,7 @@ import {
   OverlapError,
 } from "./bookings-repo";
 import type { EscrowChain } from "./chain";
+import type { DemoWalletRegistry } from "./demo-wallet/registry";
 import {
   escrowsOpen,
   holdOf,
@@ -45,6 +47,8 @@ export interface ServiceDeps {
   repo: () => BookingsRepo;
   chain: () => EscrowChain;
   store: () => AuthStore;
+  /** Demo wallets funded by /api/demo-wallet/fund, for their stay limits. */
+  demoWallets: () => DemoWalletRegistry;
   now: () => number;
   sleep?: (ms: number) => Promise<void>;
   /** Shared across requests: see HoldDeps.openEscrows. */
@@ -129,6 +133,31 @@ const escrowOpen = async (
   }
 };
 
+/**
+ * Demo wallets book with free test money, so they get shorter and nearer
+ * stays than everyone else. The funding records are read only for a stay
+ * that breaks those limits, so other bookings cost no extra lookup.
+ */
+const demoLimits = async (
+  stay: Stay,
+  wallet: string,
+  deps: ServiceDeps,
+  now: number,
+): Promise<ServiceResult | null> => {
+  const error = demoStayError(stay, now);
+  if (!error) return null;
+  try {
+    if (!(await deps.demoWallets().isDemoWallet(wallet))) return null;
+  } catch (lookupError) {
+    console.error("demo wallet records unavailable:", lookupError);
+    return fail(
+      503,
+      "We couldn't check this wallet right now. Please try again.",
+    );
+  }
+  return fail(400, error);
+};
+
 /** POST /api/bookings: hold the nights for a signed, valid stay. */
 export const createHold = async (
   input: unknown,
@@ -146,6 +175,9 @@ export const createHold = async (
     { now, maxAgeMs: SIGNATURE_MAX_AGE_MS },
   );
   if (!auth.ok) return fromAuth(auth);
+
+  const demoRefusal = await demoLimits(stay, auth.wallet, deps, now);
+  if (demoRefusal) return demoRefusal;
 
   const repo = deps.repo();
   const holdDeps = { repo, chain: deps.chain(), now };
@@ -247,6 +279,8 @@ const confirmBooking = async (
 
   // The hold was released before the payment landed (it took longer than
   // the hold lasts). The payment is real, so book the nights if still free.
+  const demoRefusal = await demoLimits(stay, auth.wallet, deps, now);
+  if (demoRefusal) return demoRefusal;
   if ((await standingOverlaps(stay, deps, now)).length > 0) {
     return fail(
       409,
