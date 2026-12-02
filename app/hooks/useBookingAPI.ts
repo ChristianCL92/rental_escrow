@@ -1,10 +1,9 @@
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useCallback, useState } from "react";
 import { format } from "date-fns";
-import { ApiError } from "@/lib/booking/errors";
+import { apiError } from "@/lib/booking/errors";
 import type { SignedAuth } from "@/lib/booking/auth-message";
 import type { Stay } from "@/lib/booking/limits";
-import type { ReleaseReport } from "@/lib/booking/release";
 import { signBookingAction } from "@/lib/booking/signing";
 
 interface AvailabilityParams {
@@ -41,25 +40,6 @@ const sendJson = (method: string, body: unknown) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-
-/**
- * Builds an ApiError from a failed response. The routes answer with
- * `{ error }` (and the rate limiter with `{ text }`); the body may also not be
- * JSON at all when a proxy or the dev server fails first.
- */
-const apiError = async (
-  response: Response,
-  fallback: string,
-): Promise<ApiError> => {
-  let message = fallback;
-  try {
-    const body = await response.json();
-    message = body?.error || body?.message || body?.text || fallback;
-  } catch {
-    // keep the fallback
-  }
-  return new ApiError(message, response.status);
-};
 
 const useBookingAPI = () => {
   const [isChecking, setIsChecking] = useState(false);
@@ -216,18 +196,6 @@ const useBookingAPI = () => {
     [],
   );
 
-  /**
-   * Records the owner's payout of a booking's escrow; the server checks the
-   * payout transaction on chain. Sending it again changes nothing.
-   */
-  const recordRelease = useCallback(async (report: ReleaseReport) => {
-    const response = await sendJson("PATCH", report);
-    if (!response.ok) {
-      throw await apiError(response, "Could not record the payout");
-    }
-    return await response.json();
-  }, []);
-
   /** Releases the guest's own unpaid hold. */
   const rollbackBooking = useCallback(
     async ({ bookingId, stay, auth }: SignedHold) => {
@@ -263,7 +231,6 @@ const useBookingAPI = () => {
     isCreating,
     confirmBooking,
     cancelRecord,
-    recordRelease,
     isConfirming,
     rollbackBooking,
     isRollback,

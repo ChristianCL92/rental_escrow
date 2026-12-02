@@ -6,10 +6,10 @@ import type { Stay } from "@/lib/booking/limits";
 import { properties } from "@/lib/properties";
 import {
   bookedDates,
+  bookingCounts,
   checkAvailability,
   createHold,
   guestBookings,
-  releasedCount,
   releaseHold,
   startSession,
   updateBooking,
@@ -1022,16 +1022,53 @@ describe("recording a payout (PATCH status released)", () => {
     });
   });
 
-  test("the admin's Completed count is the number of released bookings", async () => {
+  test("the admin counts stays past check-out, paid out or not, and paid-out stays", async () => {
     const env = setup();
-    expect(await releasedCount(env.deps)).toEqual({
+    expect(await bookingCounts(env.deps)).toEqual({
       status: 200,
-      body: { count: 0 },
+      body: { completed: 0, released: 0 },
     });
+    // STAY (Nov 30 - Dec 2) is paid out on its check-in day; another guest's
+    // stay in room 2 is never paid out; a hold is never paid.
     const { payout } = await paidOut(env);
     await report(env, payout);
     await confirmedBooking(env, attacker, { ...STAY, apartmentId: 2 });
-    expect((await releasedCount(env.deps)).body).toEqual({ count: 1 });
+    await reserve(env, guest, { ...STAY, apartmentId: 3 });
+
+    // Paid out, but the stay has not ended: not completed yet.
+    setTime(env, "2026-12-01T23:59:59.000Z");
+    expect((await bookingCounts(env.deps)).body).toEqual({
+      completed: 0,
+      released: 1,
+    });
+
+    // From check-out day on, both paid stays are completed.
+    setTime(env, "2026-12-02T00:00:00.000Z");
+    expect((await bookingCounts(env.deps)).body).toEqual({
+      completed: 2,
+      released: 1,
+    });
+  });
+
+  test("a late payout is recorded even after the guest booked the room again", async () => {
+    const env = setup();
+    const { bookingId } = await confirmedBooking(env);
+    // STAY (Nov 30 - Dec 2) is paid out late, on Dec 10, and not recorded.
+    setTime(env, "2026-12-10T15:00:00.000Z");
+    const payout = env.rpc.release(guest.publicKey, STAY.apartmentId);
+    // The escrow is closed, so the guest books the room again from that day.
+    env.clock.advance(60_000);
+    const NEXT: Stay = {
+      apartmentId: STAY.apartmentId,
+      checkInDate: "2026-12-10",
+      checkOutDate: "2026-12-12",
+    };
+    const next = await confirmedBooking(env, guest, NEXT);
+
+    expect((await report(env, payout)).status).toBe(200);
+    expect(env.repo.rows.get(bookingId)!.status).toBe("released");
+    expect(await report(env, payout, NEXT)).toEqual(NOT_THIS_BOOKING);
+    expect(env.repo.rows.get(next.bookingId)!.status).toBe("confirmed");
   });
 
   test("My Bookings gets the released stay with its dates and amount", async () => {

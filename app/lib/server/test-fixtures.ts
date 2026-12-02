@@ -145,8 +145,12 @@ export const memoryRepo = (clock: Clock) => {
     forGuest: async (wallet) =>
       all().filter((row) => row.guest_wallet === wallet),
     byId: async (id) => rows.get(id) ?? null,
-    countWithStatus: async (status) =>
-      all().filter((row) => row.status === status).length,
+    count: async (statuses, checkedOutBy) =>
+      all().filter(
+        (row) =>
+          statuses.includes(row.status) &&
+          (!checkedOutBy || row.check_out_date <= checkedOutBy),
+      ).length,
     insert: async (booking) => {
       if (
         all().some(

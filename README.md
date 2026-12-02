@@ -77,7 +77,7 @@ rental_escrow/
 │   │   │   ├── availability/route.ts      # POST: check date conflicts
 │   │   │   ├── booked-dates/route.ts      # GET: disabled calendar dates
 │   │   │   ├── guest/route.ts             # GET: the signed-in wallet's bookings
-│   │   │   ├── released/route.ts          # GET: how many stays were paid out (admin "Completed")
+│   │   │   ├── counts/route.ts            # GET: stays past check-out and stays paid out (admin counts)
 │   │   │   └── session/route.ts           # POST: My Bookings sign-in
 │   │   ├── api/marketing/
 │   │   │   └── generate/route.ts          # POST: generate + validate copy

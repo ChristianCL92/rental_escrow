@@ -1,3 +1,4 @@
+import { apiError } from "./errors";
 import { stayDay } from "./escrow";
 
 /**
@@ -31,3 +32,100 @@ export const releaseReport = (
   // check-in instant falls on the evening before.
   checkInDate: stayDay(escrow.checkInDate),
 });
+
+type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Sends a payout report to PATCH /api/bookings. The server checks the payout
+ * transaction on chain; sending the same report again changes nothing.
+ */
+export const recordRelease = async (
+  report: ReleaseReport,
+  fetchFn: Fetch = fetch,
+): Promise<void> => {
+  const response = await fetchFn("/api/bookings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(report),
+  });
+  if (!response.ok) {
+    throw await apiError(response, "Could not record the payout");
+  }
+};
+
+/** A payout that went through on chain but is not recorded yet. */
+export interface UnrecordedPayout {
+  report: ReleaseReport;
+  error: Error;
+}
+
+/** Records each report; returns the ones that could not be recorded. */
+export const recordPayouts = async (
+  reports: ReleaseReport[],
+  record: (report: ReleaseReport) => Promise<void>,
+): Promise<UnrecordedPayout[]> => {
+  const results = await Promise.allSettled(
+    reports.map((report) => record(report)),
+  );
+  return results.flatMap((result, i) =>
+    result.status === "rejected"
+      ? [
+          {
+            report: reports[i],
+            error:
+              result.reason instanceof Error
+                ? result.reason
+                : new Error(String(result.reason)),
+          },
+        ]
+      : [],
+  );
+};
+
+/**
+ * Pays the owner out of the escrow, then records the payout. Throws only when
+ * the payout itself fails; a payout that could not be recorded is returned so
+ * it can be retried.
+ */
+export const releaseAndRecord = async (
+  escrow: Parameters<typeof releaseReport>[0],
+  pay: () => Promise<string>,
+  record: (report: ReleaseReport) => Promise<void>,
+): Promise<UnrecordedPayout[]> =>
+  recordPayouts([releaseReport(escrow, await pay())], record);
+
+/**
+ * The payouts still to record once `sent` were recorded, except `failed`:
+ * every other unrecorded payout is kept, so one report never hides another.
+ */
+export const stillUnrecorded = (
+  unrecorded: UnrecordedPayout[],
+  sent: ReleaseReport[],
+  failed: UnrecordedPayout[],
+): UnrecordedPayout[] => {
+  const done = new Set(sent.map((report) => report.txSignature));
+  return [
+    ...unrecorded.filter((payout) => !done.has(payout.report.txSignature)),
+    ...failed,
+  ];
+};
+
+/** The admin page's counts of stays the database knows past their escrow. */
+export interface BookingCounts {
+  /** Stays past check-out, paid out or not. */
+  completed: number;
+  /** Stays paid out, whose escrow is closed. */
+  released: number;
+}
+
+/** Reads GET /api/bookings/counts. */
+export const fetchBookingCounts = async (
+  fetchFn: Fetch = fetch,
+): Promise<BookingCounts> => {
+  const response = await fetchFn("/api/bookings/counts");
+  if (!response.ok) {
+    throw await apiError(response, "Could not count completed stays");
+  }
+  const { completed, released } = await response.json();
+  return { completed, released };
+};

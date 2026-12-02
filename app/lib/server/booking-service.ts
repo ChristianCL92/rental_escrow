@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { HOLD_TTL_MS, SESSION_TTL_MS } from "@/lib/booking/auth-message";
-import { rentTimeForDay } from "@/lib/booking/escrow";
+import { rentTimeForDay, stayDay } from "@/lib/booking/escrow";
 import {
   demoStayError,
   isApartmentId,
@@ -27,7 +27,12 @@ import {
   verifyFunding,
   verifyRelease,
 } from "./escrow-proof";
-import { escrowOf, releaseStaleBookings, releaseWalletHolds } from "./holds";
+import {
+  escrowOf,
+  parseTimestamp,
+  releaseStaleBookings,
+  releaseWalletHolds,
+} from "./holds";
 import {
   AuthFailure,
   AuthResult,
@@ -418,14 +423,18 @@ const releaseBooking = async (
     { sleep: deps.sleep },
   );
   if (!release.ok) return fail(release.status, release.error);
-  // A guest holds one escrow per room at a time, so a payout made after a
-  // later booking of the room checked in paid out that later booking.
+  // A payout can only have paid out a booking made before it. A guest holds
+  // one escrow per room at a time, so a payout made after a later booking of
+  // the room checked in paid out that later booking.
+  const madeBefore = (other: BookingRow) =>
+    parseTimestamp(other.created_at) <= release.blockTime * 1000;
   const paidOutLater = roomStays.some(
     (other) =>
       other.check_in_date > day &&
-      rentTimeForDay(other.check_in_date) <= release.blockTime,
+      rentTimeForDay(other.check_in_date) <= release.blockTime &&
+      madeBefore(other),
   );
-  if (paidOutLater) return fail(409, NOT_PAID_OUT);
+  if (!madeBefore(row) || paidOutLater) return fail(409, NOT_PAID_OUT);
 
   if (row.status === "released") return reply(200, { booking: guestView(row) });
   const updated = await repo.setStatus(row.id, ["confirmed"], "released");
@@ -500,13 +509,22 @@ export const checkAvailability = async (
 };
 
 /**
- * GET /api/bookings/released (public): how many stays have been paid out,
- * for the admin page's "Completed" count. A count only, no bookings.
+ * GET /api/bookings/counts (public), for the admin page: `completed` is the
+ * number of paid stays past check-out, paid out or not (as My Bookings
+ * shows them), and `released` the number of stays paid out, whose escrow is
+ * closed. Counts only, no bookings.
  */
-export const releasedCount = async (
+export const bookingCounts = async (
   deps: ServiceDeps,
-): Promise<ServiceResult> =>
-  reply(200, { count: await deps.repo().countWithStatus("released") });
+): Promise<ServiceResult> => {
+  const repo = deps.repo();
+  const today = stayDay(new Date(deps.now()));
+  const [completed, released] = await Promise.all([
+    repo.count(["confirmed", "released"], today),
+    repo.count(["released"]),
+  ]);
+  return reply(200, { completed, released });
+};
 
 /** GET /api/bookings/booked-dates (public). */
 export const bookedDates = async (

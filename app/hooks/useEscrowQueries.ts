@@ -1,15 +1,22 @@
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import useRentalProgram, { EscrowInfo } from "./useRentalProgram";
-import useBookingAPI from "./useBookingAPI";
+import { useState } from "react";
 import { PublicKey } from "@solana/web3.js";
-import { ApiError } from "@/lib/booking/errors";
-import { releaseReport } from "@/lib/booking/release";
+import {
+  BookingCounts,
+  fetchBookingCounts,
+  recordPayouts,
+  recordRelease,
+  releaseAndRecord,
+  ReleaseReport,
+  stillUnrecorded,
+  UnrecordedPayout,
+} from "@/lib/booking/release";
 
 const useEscrowQueries = () => {
   const queryClient = useQueryClient();
   const { releasePayment, program, isOwner, fromUSDCAmount } =
     useRentalProgram();
-  const { recordRelease } = useBookingAPI();
 
   const escrowsQuery = useQuery<EscrowInfo[]>({
     queryKey: ["escrows"],
@@ -53,42 +60,45 @@ const useEscrowQueries = () => {
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 10000),
   });
 
-  // A payout closes the escrow, so paid-out stays are counted from the
-  // database, where the payout is recorded.
-  const releasedQuery = useQuery<number>({
-    queryKey: ["released-count"],
-    queryFn: async () => {
-      const response = await fetch("/api/bookings/released");
-      if (!response.ok) {
-        throw new ApiError("Could not count completed stays", response.status);
-      }
-      const { count } = await response.json();
-      return count;
-    },
+  // A payout closes the escrow, so finished and paid-out stays are counted
+  // from the database.
+  const countsQuery = useQuery<BookingCounts>({
+    queryKey: ["booking-counts"],
+    queryFn: () => fetchBookingCounts(),
     enabled: !!isOwner,
     staleTime: 30 * 1000,
   });
 
-  const recordMutation = useMutation({
-    mutationFn: recordRelease,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["released-count"] });
-    },
-  });
+  // Every payout that went through but is not recorded yet, so each one can
+  // be retried until it is.
+  const [unrecorded, setUnrecorded] = useState<UnrecordedPayout[]>([]);
+  const settle = (sent: ReleaseReport[], failed: UnrecordedPayout[]) => {
+    setUnrecorded((current) => stillUnrecorded(current, sent, failed));
+    queryClient.invalidateQueries({ queryKey: ["booking-counts"] });
+  };
 
   /** Pays the owner out of the escrow, then records the payout. */
   const releaseMutation = useMutation({
-    mutationFn: async (escrow: EscrowInfo) => {
-      const txSignature = await releasePayment({
-        apartmentId: escrow.apartmentId,
-        guestAddress: escrow.guestAddress,
-      });
-      return releaseReport(escrow, txSignature);
-    },
-    onSuccess: (report) => {
+    mutationFn: (escrow: EscrowInfo) =>
+      releaseAndRecord(
+        escrow,
+        () =>
+          releasePayment({
+            apartmentId: escrow.apartmentId,
+            guestAddress: escrow.guestAddress,
+          }),
+        recordRelease,
+      ),
+    onSuccess: (failed) => {
       queryClient.invalidateQueries({ queryKey: ["escrows"] });
-      recordMutation.mutate(report);
+      settle([], failed);
     },
+  });
+
+  const retryMutation = useMutation({
+    mutationFn: (reports: ReleaseReport[]) =>
+      recordPayouts(reports, recordRelease),
+    onSuccess: (failed, reports) => settle(reports, failed),
   });
 
   return {
@@ -97,23 +107,23 @@ const useEscrowQueries = () => {
     isError: escrowsQuery.isError,
     error: escrowsQuery.error,
     refetch: () => {
-      void releasedQuery.refetch();
+      void countsQuery.refetch();
       return escrowsQuery.refetch();
     },
 
-    /** Stays paid out, or undefined while unknown. */
-    releasedCount: releasedQuery.data,
+    /** Database counts for the admin tiles, or undefined while unknown. */
+    counts: countsQuery.data,
 
     releasePayment: releaseMutation.mutate,
     isReleasing: releaseMutation.isPending,
     releaseError: releaseMutation.error,
 
-    /** The payout went through but recording it failed. */
-    recordError: recordMutation.error,
-    isRecording: recordMutation.isPending,
+    /** Payouts that went through but could not be recorded. */
+    unrecorded,
+    isRecording: retryMutation.isPending,
     retryRecord: () => {
-      if (recordMutation.variables) {
-        recordMutation.mutate(recordMutation.variables);
+      if (unrecorded.length > 0) {
+        retryMutation.mutate(unrecorded.map((payout) => payout.report));
       }
     },
   };

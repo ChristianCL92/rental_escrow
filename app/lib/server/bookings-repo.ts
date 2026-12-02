@@ -74,8 +74,11 @@ export interface BookingsRepo {
   ): Promise<BookingRow | null>;
   forGuest(wallet: string): Promise<BookingRow[]>;
   byId(id: string): Promise<BookingRow | null>;
-  /** How many bookings have `status`. */
-  countWithStatus(status: BookingStatus): Promise<number>;
+  /**
+   * How many bookings have one of `statuses` (and, when given, a check-out
+   * day on or before `checkedOutBy`, "yyyy-mm-dd").
+   */
+  count(statuses: BookingStatus[], checkedOutBy?: string): Promise<number>;
   /** Throws OverlapError when the nights are taken. */
   insert(booking: NewBooking): Promise<BookingRow>;
   /** Updates a booking that is still in one of `from`; null if it is not. */
@@ -159,10 +162,12 @@ export const createSupabaseBookingsRepo = (
       rows<BookingRow | null>(
         await table().select("*").eq("id", id).maybeSingle(),
       ),
-    countWithStatus: async (status) => {
-      const result = await table()
+    count: async (statuses, checkedOutBy) => {
+      let query = table()
         .select("id", { count: "exact", head: true })
-        .eq("status", status);
+        .in("status", statuses);
+      if (checkedOutBy) query = query.lte("check_out_date", checkedOutBy);
+      const result = await query;
       if (result.error) throw result.error;
       return result.count ?? 0;
     },

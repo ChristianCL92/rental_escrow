@@ -16,11 +16,11 @@ const AdminPage = () => {
     isError,
     error,
     refetch,
-    releasedCount,
+    counts,
     releasePayment,
     isReleasing,
     releaseError,
-    recordError,
+    unrecorded,
     isRecording,
     retryRecord,
   } = useEscrowQueries();
@@ -89,18 +89,27 @@ const AdminPage = () => {
             </button>
           </div>
         </div>
-        {recordError && (
+        {unrecorded.length > 0 && (
           <div
             role="alert"
             className="mb-6 p-4 bg-yellow-900/50 border border-yellow-500 rounded text-yellow-100"
           >
             <p className="font-semibold">
-              The payment was released, but it was not recorded.
+              {unrecorded.length === 1
+                ? "A payment was released, but it was not recorded."
+                : `${unrecorded.length} payments were released, but they were not recorded.`}
             </p>
             <p className="mt-1 text-sm">
-              The guest&apos;s stay will not show as completed until it is.{" "}
-              {recordError.message}
+              The guest&apos;s stay will not show in My Bookings until it is.
             </p>
+            <ul className="mt-2 text-sm list-disc list-inside">
+              {unrecorded.map(({ report, error }) => (
+                <li key={report.txSignature}>
+                  Room #{report.apartmentId}, check-in {report.checkInDate}:{" "}
+                  {error.message}
+                </li>
+              ))}
+            </ul>
             <button
               onClick={retryRecord}
               disabled={isRecording}
@@ -119,7 +128,7 @@ const AdminPage = () => {
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Total Bookings</p>
             <p className="text-2xl font-bold text-white">
-              {escrows.length + (releasedCount ?? 0)}
+              {escrows.length + (counts?.released ?? 0)}
             </p>
           </div>
           <div className="bg-gray-800 p-4 rounded-lg">
@@ -131,7 +140,7 @@ const AdminPage = () => {
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Completed</p>
             <p className="text-2xl font-bold text-green-400">
-              {releasedCount ?? "-"}
+              {counts?.completed ?? "-"}
             </p>
           </div>
         </div>
