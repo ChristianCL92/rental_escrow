@@ -483,13 +483,14 @@ test.describe("Booking limits in the calendar", () => {
       timeZone: "UTC",
     });
     await expect(page.getByText(month)).toBeVisible();
-    // Days after the limit are disabled.
+    // Days after the limit are disabled. Early in a month the previous
+    // month's grid repeats them as outside days, so only in-month cells count.
     const after = new Date(last);
     after.setUTCDate(after.getUTCDate() + 1);
     if (after.getUTCMonth() === last.getUTCMonth()) {
       await expect(
         page.locator(
-          `td[data-disabled="true"] button[data-day="${dataDay(after)}"]`,
+          `td[data-disabled="true"]:not([data-outside]) button[data-day="${dataDay(after)}"]`,
         ),
       ).toHaveCount(1);
     }
