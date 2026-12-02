@@ -1,20 +1,18 @@
 import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWallet } from "@solana/wallet-adapter-react";
-import { PublicKey } from "@solana/web3.js";
-import useRentalProgram, { EscrowInfo } from "./useRentalProgram";
+import useRentalProgram from "./useRentalProgram";
 import useNow from "./useNow";
 import { formatDate } from "./useBookingAPI";
 import { bookingPhase } from "@/lib/booking/escrow";
 import { ApiError } from "@/lib/booking/errors";
 import type { SignedAuth } from "@/lib/booking/auth-message";
 import { signBookingAction } from "@/lib/booking/signing";
-
-interface GuestBookingRecord {
-  apartment_id: number;
-  check_in_date: string;
-  tx_signature: string | null;
-}
+import {
+  GuestBooking,
+  GuestBookingRecord,
+  mergeGuestBookings,
+} from "@/lib/booking/guest-bookings";
 
 /** A short-lived My Bookings sign-in, from one signed "view" message. */
 interface BookingsSession {
@@ -134,7 +132,7 @@ const useGuestBookings = () => {
       saveSession(owner, signed),
   });
 
-  const bookingsQuery = useQuery<EscrowInfo[]>({
+  const bookingsQuery = useQuery<GuestBooking[]>({
     queryKey: ["guest-booking", wallet, session?.token],
 
     queryFn: async () => {
@@ -143,8 +141,6 @@ const useGuestBookings = () => {
       }
 
       const accounts = await program.account.escrowAccount.all();
-
-      const date = Date.now();
 
       const findSignature = await fetch("/api/bookings/guest", {
         headers: { Authorization: `Bearer ${session.token}` },
@@ -160,34 +156,19 @@ const useGuestBookings = () => {
         );
       }
 
-      const { bookings: dbBookings } = await findSignature.json();
+      const { bookings: records } = (await findSignature.json()) as {
+        bookings?: GuestBookingRecord[];
+      };
 
-      return accounts
+      const open = accounts
         .filter((account) => account.account.guestAddress.equals(publicKey))
-        .map((account) => {
-          const data = account.account;
-          const checkInDate = new Date(data.rentTime.toNumber() * 1000);
-
-          const match = dbBookings?.find(
-            (b: GuestBookingRecord) =>
-              b.apartment_id === data.apartmentId.toNumber() &&
-              new Date(b.check_in_date).getTime() === checkInDate.getTime(),
-          );
-
-          return {
-            publicKey: account.publicKey,
-            apartmentId: data.apartmentId.toNumber(),
-            amount: fromUSDCAmount(data.amount),
-            ownerAddress: new PublicKey(data.ownerAddress),
-            guestAddress: new PublicKey(data.guestAddress),
-            checkInDate,
-            rentStarted: data.rentStarted,
-            rentEnded: data.rentEnded,
-            canRelease: checkInDate.getTime() < date,
-            txSignature: match?.tx_signature ?? null,
-          };
-        })
-        .sort((a, b) => b.checkInDate.getTime() - a.checkInDate.getTime());
+        .map(({ publicKey: address, account }) => ({
+          address: address.toBase58(),
+          apartmentId: account.apartmentId.toNumber(),
+          amount: fromUSDCAmount(account.amount),
+          checkInDate: new Date(account.rentTime.toNumber() * 1000),
+        }));
+      return mergeGuestBookings(open, records ?? []);
     },
     enabled: !!publicKey && !!program && !!session,
 

@@ -26,13 +26,18 @@ import {
 } from "@/lib/booking/auth-message";
 import { rentTimeForDay } from "@/lib/booking/escrow";
 import type { Stay } from "@/lib/booking/limits";
-import { escrowAddress, PROGRAM_ID } from "@/lib/solana/escrow-account";
+import {
+  escrowAddress,
+  PROGRAM_ID,
+  PROGRAM_OWNER,
+} from "@/lib/solana/escrow-account";
 import type { AuthStore } from "./auth-store";
 import type { ServiceDeps } from "./booking-service";
 import {
   BookingRow,
   BookingsRepo,
   BookingStatus,
+  HOLDS_NIGHTS,
   NewBooking,
   OverlapError,
 } from "./bookings-repo";
@@ -106,6 +111,7 @@ export const memoryRepo = (clock: Clock) => {
       const full: BookingRow = {
         id,
         tx_signature: null,
+        amount: null,
         created_at: iso,
         updated_at: iso,
         ...row,
@@ -116,13 +122,13 @@ export const memoryRepo = (clock: Clock) => {
     activeOverlapping: async (apartmentId, checkIn, checkOut) =>
       all().filter(
         (row) =>
-          ACTIVE.includes(row.status) &&
+          HOLDS_NIGHTS.includes(row.status) &&
           overlaps(row, apartmentId, checkIn, checkOut),
       ),
     activeForApartment: async (apartmentId) =>
       all().filter(
         (row) =>
-          row.apartment_id === apartmentId && ACTIVE.includes(row.status),
+          row.apartment_id === apartmentId && HOLDS_NIGHTS.includes(row.status),
       ),
     pendingForGuest: async (wallet) =>
       all().filter(
@@ -139,6 +145,8 @@ export const memoryRepo = (clock: Clock) => {
     forGuest: async (wallet) =>
       all().filter((row) => row.guest_wallet === wallet),
     byId: async (id) => rows.get(id) ?? null,
+    countWithStatus: async (status) =>
+      all().filter((row) => row.status === status).length,
     insert: async (booking) => {
       if (
         all().some(
@@ -156,13 +164,13 @@ export const memoryRepo = (clock: Clock) => {
       }
       return repo.seed(booking);
     },
-    setStatus: async (id, from, status, txSignature) => {
+    setStatus: async (id, from, status, payment = {}) => {
       const row = rows.get(id);
       if (!row || !from.includes(row.status)) return null;
       const updated = {
         ...row,
         status,
-        tx_signature: txSignature ?? row.tx_signature,
+        ...payment,
         updated_at: new Date(clock.now).toISOString(),
       };
       rows.set(id, updated);
@@ -180,7 +188,7 @@ export const memoryRepo = (clock: Clock) => {
 
 const coder = new BorshCoder(idl as Idl);
 const USDC_MINT = new PublicKey("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
-const OWNER = new PublicKey("BFkaEmBxMfN3vcrmhzo1y86K4AHXi69eZPVE15bgs9xs");
+const OWNER = PROGRAM_OWNER;
 
 export interface PaymentOptions {
   amount?: bigint;
@@ -191,12 +199,27 @@ export interface PaymentOptions {
   createAccount?: boolean;
 }
 
+export interface CloseOptions {
+  failed?: boolean;
+  /** The transaction's block time, Unix seconds. Default: the clock's now. */
+  blockTime?: number | null;
+  /** Who signs the payout. Default: the property owner. */
+  signer?: PublicKey;
+  /** The guest account the payout names. Default: the escrow's guest. */
+  guestAccount?: PublicKey;
+}
+
 /**
  * A mocked devnet RPC. `pay` builds and signs a real `initialize`
  * transaction, as the browser does, and serves it from getTransaction; the
  * escrow account it creates is served from getMultipleAccountsInfo.
+ * `release` and `refund` serve the owner's payout and the guest's cancel,
+ * which close that escrow.
  */
 export class FakeRpc implements RpcConnection {
+  /** The clock transactions take their block time from, in ms. */
+  constructor(private now: () => number = () => NOW) {}
+
   accounts = new Map<string, AccountInfo<Buffer>>();
   transactions = new Map<string, VersionedTransactionResponse>();
   failing = false;
@@ -271,20 +294,7 @@ export class FakeRpc implements RpcConnection {
       lastValidBlockHeight: 1000,
     }).add(ix);
     tx.sign(guest);
-    const signature = bs58(tx.signature!);
-    this.transactions.set(signature, {
-      slot: 100,
-      blockTime: null,
-      transaction: { message: tx.compileMessage(), signatures: [signature] },
-      meta: {
-        err: options.failed ? { InstructionError: [0, "Custom"] } : null,
-        fee: 5000,
-        preBalances: [],
-        postBalances: [],
-        loadedAddresses: { writable: [], readonly: [] },
-      },
-      version: "legacy",
-    } as unknown as VersionedTransactionResponse);
+    const signature = this.serve(tx, bs58(tx.signature!), options);
 
     if (!options.failed && options.createAccount !== false) {
       this.openEscrow(guest.publicKey, apartmentId, amount, rentTime);
@@ -310,6 +320,109 @@ export class FakeRpc implements RpcConnection {
 
   closeEscrow(guest: PublicKey, apartmentId: number) {
     this.accounts.delete(escrowAddress(guest, apartmentId).toBase58());
+  }
+
+  /**
+   * The owner's `release_payment` of `guest`'s escrow for the room, as the
+   * admin page sends it; closes the escrow. The signer's key is not needed:
+   * the server reads who signed from the message, as getTransaction returns
+   * it, and the network has already checked the signatures.
+   */
+  release(
+    guest: PublicKey,
+    apartmentId: number,
+    options: CloseOptions = {},
+  ): string {
+    const escrow = escrowAddress(guest, apartmentId);
+    const signer = options.signer ?? OWNER;
+    const keys = [
+      escrow,
+      Keypair.generate().publicKey, // escrow token account
+      Keypair.generate().publicKey, // owner token account
+      signer,
+      options.guestAccount ?? guest,
+      USDC_MINT,
+      TOKEN_PROGRAM_ID,
+    ];
+    const tx = new Transaction({
+      feePayer: signer,
+      blockhash: "11111111111111111111111111111111",
+      lastValidBlockHeight: 1000,
+    }).add(
+      new TransactionInstruction({
+        programId: PROGRAM_ID,
+        keys: keys.map((pubkey, i) => ({
+          pubkey,
+          isSigner: i === 3,
+          isWritable: i !== 3 && i < 5,
+        })),
+        data: coder.instruction.encode("release_payment", {}),
+      }),
+    );
+    const signature = this.serve(
+      tx,
+      bs58(Keypair.generate().secretKey),
+      options,
+    );
+    if (!options.failed) this.closeEscrow(guest, apartmentId);
+    return signature;
+  }
+
+  /** The guest's `cancel_booking` refund of their escrow; closes it. */
+  refund(guest: Keypair, apartmentId: number, options: CloseOptions = {}) {
+    const keys = [
+      escrowAddress(guest.publicKey, apartmentId),
+      Keypair.generate().publicKey, // escrow token account
+      guest.publicKey,
+      Keypair.generate().publicKey, // guest token account
+      USDC_MINT,
+      TOKEN_PROGRAM_ID,
+      SystemProgram.programId,
+    ];
+    const tx = new Transaction({
+      feePayer: guest.publicKey,
+      blockhash: "11111111111111111111111111111111",
+      lastValidBlockHeight: 1000,
+    }).add(
+      new TransactionInstruction({
+        programId: PROGRAM_ID,
+        keys: keys.map((pubkey, i) => ({
+          pubkey,
+          isSigner: i === 2,
+          isWritable: i < 4,
+        })),
+        data: coder.instruction.encode("cancel_booking", {}),
+      }),
+    );
+    tx.sign(guest);
+    const signature = this.serve(tx, bs58(tx.signature!), options);
+    if (!options.failed) this.closeEscrow(guest.publicKey, apartmentId);
+    return signature;
+  }
+
+  /** Serves `tx` from getTransaction under `signature`. */
+  private serve(
+    tx: Transaction,
+    signature: string,
+    options: Pick<CloseOptions, "failed" | "blockTime">,
+  ): string {
+    this.transactions.set(signature, {
+      slot: 100,
+      blockTime:
+        options.blockTime === undefined
+          ? Math.floor(this.now() / 1000)
+          : options.blockTime,
+      transaction: { message: tx.compileMessage(), signatures: [signature] },
+      meta: {
+        err: options.failed ? { InstructionError: [0, "Custom"] } : null,
+        fee: 5000,
+        preBalances: [],
+        postBalances: [],
+        loadedAddresses: { writable: [], readonly: [] },
+      },
+      version: "legacy",
+    } as unknown as VersionedTransactionResponse);
+    return signature;
   }
 }
 
@@ -393,7 +506,7 @@ export const setup = () => {
   const clock = new Clock();
   const repo = memoryRepo(clock);
   const store = memoryAuthStore(clock);
-  const rpc = new FakeRpc();
+  const rpc = new FakeRpc(() => clock.now);
   const chain = createEscrowChain(rpc);
   const demoWallets = memoryDemoWallets();
   const deps: ServiceDeps = {

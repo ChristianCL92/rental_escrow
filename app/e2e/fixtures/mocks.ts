@@ -20,6 +20,8 @@ export interface MockState {
   bookedDates: { check_in_date: string; check_out_date: string }[];
   /** When set, the program holds one upcoming escrow for this guest. */
   escrowGuest: string | null;
+  /** The rows GET /api/bookings/guest returns for the signed-in wallet. */
+  guestBookings: GuestBookingRow[];
   /** Every mocked call, as "METHOD path" or "rpc:method". */
   calls: string[];
   /** Full URLs of every mocked /api request, query included. */
@@ -51,6 +53,18 @@ export interface MockState {
   demoFunded: boolean;
 }
 
+/** A booking as GET /api/bookings/guest returns it. */
+export interface GuestBookingRow {
+  id: string;
+  apartment_id: number;
+  check_in_date: string;
+  check_out_date: string;
+  status: "pending" | "confirmed" | "released" | "cancelled";
+  tx_signature: string | null;
+  /** USDC base units, or null for bookings confirmed before it was stored. */
+  amount: number | null;
+}
+
 export interface ApiRequest {
   method: string;
   path: string;
@@ -70,6 +84,7 @@ export const createMockState = (
   bookedDatesStatus: 200,
   bookedDates: [],
   escrowGuest: null,
+  guestBookings: [],
   calls: [],
   urls: [],
   requests: [],
@@ -423,7 +438,7 @@ export const mockBookingApi = async (page: Page, state: MockState) => {
     record(state, route.request());
     return route.fulfill(
       route.request().headers()["authorization"] === `Bearer ${SESSION_TOKEN}`
-        ? json(200, { bookings: [] })
+        ? json(200, { bookings: state.guestBookings })
         : json(401, { error: "Sign in with your wallet to see bookings." }),
     );
   });

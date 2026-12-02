@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  checkInCalendarDate,
+  stayCalendarDate,
   formatDeadline,
   USDC_DECIMALS,
 } from "@/lib/booking/escrow";
@@ -46,7 +46,7 @@ const describeStay = (apartmentId: number, rentTime: number, units: bigint) => {
   const usdc = Number(units) / 10 ** USDC_DECIMALS;
   const nights = Math.round(usdc / getPriceByApartmentId(apartmentId));
   const checkInAt = new Date(rentTime * 1000);
-  const checkIn = checkInCalendarDate(checkInAt);
+  const checkIn = stayCalendarDate(checkInAt);
   const checkOut = addDays(checkIn, nights);
   return {
     room: getPropertyNameByApartmentId(apartmentId),

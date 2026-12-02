@@ -10,6 +10,15 @@ import idl from "@/lib/idl/rental_escrow.json";
 
 export const PROGRAM_ID = new PublicKey(idl.address);
 
+/**
+ * The property owner, as the program hard-codes it (OWNER_PUBKEY in
+ * programs/rental_escrow/src/constants.rs): `initialize` only accepts this
+ * owner, and only this wallet can sign `release_payment`.
+ */
+export const PROGRAM_OWNER = new PublicKey(
+  "BFkaEmBxMfN3vcrmhzo1y86K4AHXi69eZPVE15bgs9xs",
+);
+
 const coder = new BorshCoder(idl as Idl);
 
 /**
@@ -97,4 +106,11 @@ export const accountIndex = (instruction: string, account: string): number =>
 export const INITIALIZE_ACCOUNTS = {
   escrow: accountIndex("initialize", "escrow_account"),
   guest: accountIndex("initialize", "guest"),
+};
+
+/** Account positions in `release_payment`, from the IDL. */
+export const RELEASE_ACCOUNTS = {
+  escrow: accountIndex("release_payment", "escrow_account"),
+  owner: accountIndex("release_payment", "owner"),
+  guest: accountIndex("release_payment", "guest"),
 };

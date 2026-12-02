@@ -103,7 +103,8 @@ Off mainnet the nav and booking card show a "Test network - no real money" badge
 ### Escrow Queries (`useEscrowQueries.ts`)
 
 - Fetches all escrow accounts owned by the current user (if owner)
-- Mutations for releasing payments
+- Mutations for releasing payments; after each payout it reports the payout transaction to `PATCH /api/bookings` (status `released`), and the admin page offers "Try again" if recording fails
+- Counts completed stays from `GET /api/bookings/released`, since a payout closes the escrow
 - Cache invalidation on success using React Query
 
 ### Program Interaction (`useRentalProgram.ts`)

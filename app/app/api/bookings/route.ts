@@ -12,7 +12,10 @@ export const POST = async (req: NextRequest) => {
   return respond("Create booking", (deps) => createHold(body, deps));
 };
 
-/** Confirm (with the on-chain payment) or cancel (after the refund). */
+/**
+ * Confirm (with the on-chain payment), cancel (after the refund) or record
+ * the owner's payout (with the on-chain payout).
+ */
 export const PATCH = async (req: NextRequest) => {
   const body = await readJson(req);
   return respond("Update booking", (deps) => updateBooking(body, deps));

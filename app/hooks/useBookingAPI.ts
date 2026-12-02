@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { ApiError } from "@/lib/booking/errors";
 import type { SignedAuth } from "@/lib/booking/auth-message";
 import type { Stay } from "@/lib/booking/limits";
+import type { ReleaseReport } from "@/lib/booking/release";
 import { signBookingAction } from "@/lib/booking/signing";
 
 interface AvailabilityParams {
@@ -215,6 +216,18 @@ const useBookingAPI = () => {
     [],
   );
 
+  /**
+   * Records the owner's payout of a booking's escrow; the server checks the
+   * payout transaction on chain. Sending it again changes nothing.
+   */
+  const recordRelease = useCallback(async (report: ReleaseReport) => {
+    const response = await sendJson("PATCH", report);
+    if (!response.ok) {
+      throw await apiError(response, "Could not record the payout");
+    }
+    return await response.json();
+  }, []);
+
   /** Releases the guest's own unpaid hold. */
   const rollbackBooking = useCallback(
     async ({ bookingId, stay, auth }: SignedHold) => {
@@ -250,6 +263,7 @@ const useBookingAPI = () => {
     isCreating,
     confirmBooking,
     cancelRecord,
+    recordRelease,
     isConfirming,
     rollbackBooking,
     isRollback,

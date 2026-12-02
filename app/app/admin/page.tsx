@@ -16,30 +16,28 @@ const AdminPage = () => {
     isError,
     error,
     refetch,
+    releasedCount,
     releasePayment,
     isReleasing,
     releaseError,
+    recordError,
+    isRecording,
+    retryRecord,
   } = useEscrowQueries();
 
   const handleRelease = async (escrow: EscrowInfo) => {
     const escrowKey = escrow.publicKey.toBase58();
     setReleasingId(escrowKey);
 
-    releasePayment(
-      {
-        apartmentId: escrow.apartmentId,
-        guestAddress: escrow.guestAddress,
+    releasePayment(escrow, {
+      onSuccess: () => {
+        setReleasingId(null);
       },
-      {
-        onSuccess: () => {
-          setReleasingId(null);
-        },
-        onError: (err) => {
-          console.error("Transaction failed to release:", err);
-          setReleasingId(null);
-        },
+      onError: (err) => {
+        console.error("Transaction failed to release:", err);
+        setReleasingId(null);
       },
-    );
+    });
   };
 
   if (!connected) {
@@ -91,6 +89,27 @@ const AdminPage = () => {
             </button>
           </div>
         </div>
+        {recordError && (
+          <div
+            role="alert"
+            className="mb-6 p-4 bg-yellow-900/50 border border-yellow-500 rounded text-yellow-100"
+          >
+            <p className="font-semibold">
+              The payment was released, but it was not recorded.
+            </p>
+            <p className="mt-1 text-sm">
+              The guest&apos;s stay will not show as completed until it is.{" "}
+              {recordError.message}
+            </p>
+            <button
+              onClick={retryRecord}
+              disabled={isRecording}
+              className="mt-3 px-3 py-1 bg-yellow-600 text-white text-sm rounded hover:bg-yellow-500 disabled:opacity-50"
+            >
+              {isRecording ? "Recording..." : "Try again"}
+            </button>
+          </div>
+        )}
         {isError && (
           <div className="mb-6 p-4 bg-red-900/50 border border-red-500 rounded text-red-200">
             {error instanceof Error ? error.message : "Failed to load escrows"}
@@ -99,7 +118,9 @@ const AdminPage = () => {
         <div className="grid grid-cols-3 gap-4 mb-8">
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Total Bookings</p>
-            <p className="text-2xl font-bold text-white">{escrows.length}</p>
+            <p className="text-2xl font-bold text-white">
+              {escrows.length + (releasedCount ?? 0)}
+            </p>
           </div>
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Pending Release</p>
@@ -110,7 +131,7 @@ const AdminPage = () => {
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Completed</p>
             <p className="text-2xl font-bold text-green-400">
-              {escrows.filter((e) => e.rentEnded).length}
+              {releasedCount ?? "-"}
             </p>
           </div>
         </div>

@@ -47,8 +47,8 @@ El Solar combines a **Next.js frontend**, an **Anchor/Rust smart contract** on S
 - **Double-booking prevention** — PostgreSQL exclusion constraints at the database level ensure no overlapping reservations per apartment, independent of the blockchain.
 - **On-chain ↔ off-chain linking** — Transaction signatures are stored in Supabase, connecting every booking record to its Solana Explorer proof.
 - **Property listings** — 4 rooms + 1 apartment with image carousels, feature lists, shared amenities, and per-night USDC pricing.
-- **Guest bookings page** — Wallet-connected guests see their booking history with status categories (upcoming, active, completed) and direct links to Solana Explorer.
-- **Admin dashboard** — Owner-only view of all active escrows with one-click payment release after check-in date.
+- **Guest bookings page** — Wallet-connected guests see their booking history with status categories (upcoming, active, completed) and direct links to Solana Explorer. Open bookings are read from their escrow on chain; paid-out stays, whose escrow the payout closed, from the database.
+- **Admin dashboard** — Owner-only view of all active escrows with one-click payment release after check-in date. Each payout is then recorded as `released` in the database, once the server has checked the payout transaction on chain.
 - **Marketing copy generator** — Writes an Instagram caption and a Spanish WhatsApp message for any listing from a one-line brief. The model's output is validated against a schema (length, hashtag count, language, closing question) and retried once before failing. No wallet needed — see [Marketing Copy Generator](#marketing-copy-generator).
 - **SEO & Open Graph** — Metadata, OG images, and social preview tags for link sharing.
 - **CI/CD** — GitHub Actions pipeline runs Anchor tests on every push/PR to `main`.
@@ -73,10 +73,11 @@ rental_escrow/
 │   │   ├── tools/marketing/page.tsx       # Marketing copy generator (no wallet)
 │   │   ├── demo/page.tsx                  # "How this demo works" explainer
 │   │   ├── api/bookings/
-│   │   │   ├── route.ts                   # POST, PATCH, DELETE bookings (wallet-signed)
+│   │   │   ├── route.ts                   # POST, PATCH, DELETE bookings (wallet-signed; a payout report is checked on chain instead)
 │   │   │   ├── availability/route.ts      # POST: check date conflicts
 │   │   │   ├── booked-dates/route.ts      # GET: disabled calendar dates
 │   │   │   ├── guest/route.ts             # GET: the signed-in wallet's bookings
+│   │   │   ├── released/route.ts          # GET: how many stays were paid out (admin "Completed")
 │   │   │   └── session/route.ts           # POST: My Bookings sign-in
 │   │   ├── api/marketing/
 │   │   │   └── generate/route.ts          # POST: generate + validate copy
@@ -186,7 +187,7 @@ Open [http://localhost:3000](http://localhost:3000) and connect your wallet.
 1. Connect a Solana wallet with devnet USDC, or, with `NEXT_PUBLIC_DEMO_WALLET` on, click "Try with a demo wallet"
 2. Browse properties and select dates
 3. Create an escrow (locks USDC on-chain + creates pending booking in DB)
-4. After check-in date, the owner releases payment from the admin dashboard
+4. After check-in date, the owner releases payment from the admin dashboard, which records the booking as released
 5. Verify the transaction on [Solana Explorer](https://explorer.solana.com/?cluster=devnet)
 
 ## Developer Workflows
