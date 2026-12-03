@@ -129,9 +129,7 @@ const AdminPage = () => {
         <div className="grid grid-cols-3 gap-4 mb-8">
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Total Bookings</p>
-            <p className="text-2xl font-bold text-white">
-              {tiles.total}
-            </p>
+            <p className="text-2xl font-bold text-white">{tiles.total}</p>
           </div>
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Pending Release</p>

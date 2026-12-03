@@ -184,12 +184,7 @@ export default function AdminPanel() {
       {escrows.map((escrow) => (
         <button
           key={escrow.publicKey.toString()}
-          onClick={() =>
-            releasePayment({
-              apartmentId: escrow.apartmentId,
-              guestAddress: escrow.guestAddress,
-            })
-          }
+          onClick={() => releasePayment(escrow)}
         >
           Release Payment
         </button>
