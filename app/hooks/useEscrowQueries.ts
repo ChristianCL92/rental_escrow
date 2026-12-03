@@ -5,10 +5,10 @@ import { PublicKey } from "@solana/web3.js";
 import {
   BookingCounts,
   fetchBookingCounts,
-  recordPayouts,
   recordRelease,
   releaseAndRecord,
-  ReleaseReport,
+  retryPayouts,
+  Settlement,
   stillUnrecorded,
   UnrecordedPayout,
 } from "@/lib/booking/release";
@@ -72,8 +72,8 @@ const useEscrowQueries = () => {
   // Every payout that went through but is not recorded yet, so each one can
   // be retried until it is.
   const [unrecorded, setUnrecorded] = useState<UnrecordedPayout[]>([]);
-  const settle = (sent: ReleaseReport[], failed: UnrecordedPayout[]) => {
-    setUnrecorded((current) => stillUnrecorded(current, sent, failed));
+  const settle = (settlement: Settlement) => {
+    setUnrecorded((current) => stillUnrecorded(current, settlement));
     queryClient.invalidateQueries({ queryKey: ["booking-counts"] });
   };
 
@@ -89,16 +89,16 @@ const useEscrowQueries = () => {
           }),
         recordRelease,
       ),
-    onSuccess: (failed) => {
+    onSuccess: (settlement) => {
       queryClient.invalidateQueries({ queryKey: ["escrows"] });
-      settle([], failed);
+      settle(settlement);
     },
   });
 
   const retryMutation = useMutation({
-    mutationFn: (reports: ReleaseReport[]) =>
-      recordPayouts(reports, recordRelease),
-    onSuccess: (failed, reports) => settle(reports, failed),
+    mutationFn: (payouts: UnrecordedPayout[]) =>
+      retryPayouts(payouts, recordRelease),
+    onSuccess: settle,
   });
 
   return {
@@ -123,7 +123,7 @@ const useEscrowQueries = () => {
     isRecording: retryMutation.isPending,
     retryRecord: () => {
       if (unrecorded.length > 0) {
-        retryMutation.mutate(unrecorded.map((payout) => payout.report));
+        retryMutation.mutate(unrecorded);
       }
     },
   };

@@ -428,13 +428,23 @@ const releaseBooking = async (
   // the room checked in paid out that later booking.
   const madeBefore = (other: BookingRow) =>
     parseTimestamp(other.created_at) <= release.blockTime * 1000;
-  const paidOutLater = roomStays.some(
+  if (!madeBefore(row)) return fail(409, NOT_PAID_OUT);
+  const laterCheckedIn = roomStays.filter(
     (other) =>
       other.check_in_date > day &&
       rentTimeForDay(other.check_in_date) <= release.blockTime &&
       madeBefore(other),
   );
-  if (!madeBefore(row) || paidOutLater) return fail(409, NOT_PAID_OUT);
+  const paidOutLater =
+    (
+      await releaseStaleBookings(laterCheckedIn, {
+        repo,
+        chain: deps.chain(),
+        now: deps.now(),
+        openEscrows: deps.openEscrows,
+      })
+    ).length > 0;
+  if (paidOutLater) return fail(409, NOT_PAID_OUT);
 
   if (row.status === "released") return reply(200, { booking: guestView(row) });
   const updated = await repo.setStatus(row.id, ["confirmed"], "released");

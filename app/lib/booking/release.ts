@@ -59,15 +59,21 @@ export interface UnrecordedPayout {
   error: Error;
 }
 
-/** Records each report; returns the ones that could not be recorded. */
+/** The reports sent in one go, and the ones among them that failed. */
+export interface Settlement {
+  sent: ReleaseReport[];
+  failed: UnrecordedPayout[];
+}
+
+/** Records each report; returns which were sent and which failed. */
 export const recordPayouts = async (
   reports: ReleaseReport[],
   record: (report: ReleaseReport) => Promise<void>,
-): Promise<UnrecordedPayout[]> => {
+): Promise<Settlement> => {
   const results = await Promise.allSettled(
     reports.map((report) => record(report)),
   );
-  return results.flatMap((result, i) =>
+  const failed = results.flatMap((result, i) =>
     result.status === "rejected"
       ? [
           {
@@ -80,28 +86,39 @@ export const recordPayouts = async (
         ]
       : [],
   );
+  return { sent: reports, failed };
 };
 
 /**
  * Pays the owner out of the escrow, then records the payout. Throws only when
- * the payout itself fails; a payout that could not be recorded is returned so
- * it can be retried.
+ * the payout itself fails; a payout that could not be recorded is returned
+ * among the failed ones so it can be retried.
  */
 export const releaseAndRecord = async (
   escrow: Parameters<typeof releaseReport>[0],
   pay: () => Promise<string>,
   record: (report: ReleaseReport) => Promise<void>,
-): Promise<UnrecordedPayout[]> =>
+): Promise<Settlement> =>
   recordPayouts([releaseReport(escrow, await pay())], record);
 
+/** "Try again": sends every unrecorded payout's report again. */
+export const retryPayouts = (
+  unrecorded: UnrecordedPayout[],
+  record: (report: ReleaseReport) => Promise<void>,
+): Promise<Settlement> =>
+  recordPayouts(
+    unrecorded.map((payout) => payout.report),
+    record,
+  );
+
 /**
- * The payouts still to record once `sent` were recorded, except `failed`:
- * every other unrecorded payout is kept, so one report never hides another.
+ * The payouts still to record after a settlement: those it sent are dropped
+ * unless they failed again, and every other unrecorded payout is kept, so
+ * one report never hides another.
  */
 export const stillUnrecorded = (
   unrecorded: UnrecordedPayout[],
-  sent: ReleaseReport[],
-  failed: UnrecordedPayout[],
+  { sent, failed }: Settlement,
 ): UnrecordedPayout[] => {
   const done = new Set(sent.map((report) => report.txSignature));
   return [
@@ -129,3 +146,22 @@ export const fetchBookingCounts = async (
   const { completed, released } = await response.json();
   return { completed, released };
 };
+
+/** The admin page's tiles. */
+export interface AdminTiles {
+  /** Open escrows plus the stays already paid out. */
+  total: number;
+  /** Open escrows the owner can be paid out of now. */
+  pendingRelease: number;
+  /** Stays past check-out, from the database; undefined while unknown. */
+  completed: number | undefined;
+}
+
+export const adminTiles = (
+  escrows: { canRelease: boolean }[],
+  counts: BookingCounts | undefined,
+): AdminTiles => ({
+  total: escrows.length + (counts?.released ?? 0),
+  pendingRelease: escrows.filter((escrow) => escrow.canRelease).length,
+  completed: counts?.completed,
+});

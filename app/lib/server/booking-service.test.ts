@@ -1071,6 +1071,53 @@ describe("recording a payout (PATCH status released)", () => {
     expect(env.repo.rows.get(next.bookingId)!.status).toBe("confirmed");
   });
 
+  test("an expired, never-paid hold on a later stay does not block the payout", async () => {
+    const env = setup();
+    const { bookingId } = await confirmedBooking(env);
+    // On Dec 8, with STAY (Nov 30 - Dec 2) not paid out yet, the guest holds
+    // the room from Dec 10, but cannot pay: their escrow for it is still open.
+    setTime(env, "2026-12-08T09:00:00.000Z");
+    const NEXT: Stay = {
+      apartmentId: STAY.apartmentId,
+      checkInDate: "2026-12-10",
+      checkOutDate: "2026-12-12",
+    };
+    const hold = await reserve(env, guest, NEXT);
+    const holdId = (hold.body as { booking: { id: string } }).booking.id;
+
+    setTime(env, "2026-12-10T15:00:00.000Z");
+    const payout = env.rpc.release(guest.publicKey, STAY.apartmentId);
+    expect((await report(env, payout)).status).toBe(200);
+    expect(env.repo.rows.get(bookingId)!.status).toBe("released");
+    expect(env.repo.rows.has(holdId)).toBe(false);
+  });
+
+  test("a later hold still within its time to pay blocks the payout until it expires", async () => {
+    const env = setup();
+    const { bookingId } = await confirmedBooking(env);
+    const NEXT: Stay = {
+      apartmentId: STAY.apartmentId,
+      checkInDate: "2026-12-10",
+      checkOutDate: "2026-12-12",
+    };
+    setTime(env, "2026-12-10T14:55:00.000Z");
+    const hold = await reserve(env, guest, NEXT);
+    const holdId = (hold.body as { booking: { id: string } }).booking.id;
+    setTime(env, "2026-12-10T15:00:00.000Z");
+    const payout = env.rpc.release(guest.publicKey, STAY.apartmentId);
+
+    // The hold may yet be paid, so the payout could be its own.
+    expect(await report(env, payout)).toEqual(NOT_THIS_BOOKING);
+    expect(env.repo.rows.get(holdId)!.status).toBe("pending");
+    expect(env.repo.rows.get(bookingId)!.status).toBe("confirmed");
+
+    // Unpaid past its time, the hold is released and the payout recorded.
+    setTime(env, "2026-12-10T15:06:00.000Z");
+    expect((await report(env, payout)).status).toBe(200);
+    expect(env.repo.rows.has(holdId)).toBe(false);
+    expect(env.repo.rows.get(bookingId)!.status).toBe("released");
+  });
+
   test("My Bookings gets the released stay with its dates and amount", async () => {
     const env = setup();
     const { txSignature, payout } = await paidOut(env);

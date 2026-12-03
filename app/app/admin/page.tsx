@@ -5,6 +5,7 @@ import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import { format } from "date-fns";
 import { useWallet } from "@solana/wallet-adapter-react";
 import useEscrowQueries from "@/hooks/useEscrowQueries";
+import { adminTiles } from "@/lib/booking/release";
 
 const AdminPage = () => {
   const [releasingId, setReleasingId] = useState<string | null>(null);
@@ -24,6 +25,7 @@ const AdminPage = () => {
     isRecording,
     retryRecord,
   } = useEscrowQueries();
+  const tiles = adminTiles(escrows, counts);
 
   const handleRelease = async (escrow: EscrowInfo) => {
     const escrowKey = escrow.publicKey.toBase58();
@@ -128,19 +130,19 @@ const AdminPage = () => {
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Total Bookings</p>
             <p className="text-2xl font-bold text-white">
-              {escrows.length + (counts?.released ?? 0)}
+              {tiles.total}
             </p>
           </div>
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Pending Release</p>
             <p className="text-2xl font-bold text-yellow-400">
-              {escrows.filter((e) => e.canRelease).length}
+              {tiles.pendingRelease}
             </p>
           </div>
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Completed</p>
             <p className="text-2xl font-bold text-green-400">
-              {counts?.completed ?? "-"}
+              {tiles.completed ?? "-"}
             </p>
           </div>
         </div>

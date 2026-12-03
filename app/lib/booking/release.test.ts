@@ -5,12 +5,14 @@ import { setup, STAY } from "@/lib/server/test-fixtures";
 import { ApiError } from "./errors";
 import { stayInstant } from "./escrow";
 import {
+  adminTiles,
   fetchBookingCounts,
-  recordPayouts,
   recordRelease,
   releaseAndRecord,
   releaseReport,
+  retryPayouts,
   stillUnrecorded,
+  UnrecordedPayout,
 } from "./release";
 
 describe("releaseReport", () => {
@@ -95,9 +97,9 @@ describe("releasing a payment on the admin page", () => {
   it("reports the payout to PATCH /api/bookings, which marks the stay released", async () => {
     const page = adminPage();
     const { escrow, pay, status } = page.stay(1);
-    const unrecorded = await releaseAndRecord(escrow, pay, page.record);
+    const { failed } = await releaseAndRecord(escrow, pay, page.record);
 
-    expect(unrecorded).toEqual([]);
+    expect(failed).toEqual([]);
     expect(page.requests).toEqual([
       {
         url: "/api/bookings",
@@ -132,51 +134,63 @@ describe("releasing a payment on the admin page", () => {
     const page = adminPage();
     const { escrow, pay, status } = page.stay(1);
     page.env.rpc.failing = true;
-    const unrecorded = await releaseAndRecord(escrow, pay, page.record);
+    const unrecorded = stillUnrecorded(
+      [],
+      await releaseAndRecord(escrow, pay, page.record),
+    );
 
     expect(unrecorded).toHaveLength(1);
     expect(unrecorded[0].report.apartmentId).toBe(1);
     expect(unrecorded[0].error).toBeInstanceOf(ApiError);
     expect((unrecorded[0].error as ApiError).status).toBe(503);
     expect(status()).toBe("confirmed");
-
-    page.env.rpc.failing = false;
-    const sent = unrecorded.map((payout) => payout.report);
-    const failed = await recordPayouts(sent, page.record);
-    expect(stillUnrecorded(unrecorded, sent, failed)).toEqual([]);
-    expect(status()).toBe("released");
   });
 
-  it("recording a later payout never drops an earlier unrecorded one", async () => {
+  it("a payout left unrecorded by a 503 survives the next release and is sent again on retry", async () => {
     const page = adminPage();
     const first = page.stay(1);
     const second = page.stay(2);
+    // The hook's state, updated the way its onSuccess handlers update it.
+    let unrecorded: UnrecordedPayout[] = [];
 
+    // 1. Release escrow 1; recording it fails with a 503.
     page.env.rpc.failing = true;
-    let unrecorded = await releaseAndRecord(
-      first.escrow,
-      first.pay,
-      page.record,
-    );
-    page.env.rpc.failing = false;
-    const secondFailed = await releaseAndRecord(
-      second.escrow,
-      second.pay,
-      page.record,
-    );
-    unrecorded = stillUnrecorded(unrecorded, [], secondFailed);
-
-    expect(second.status()).toBe("released");
-    expect(first.status()).toBe("confirmed");
-    expect(unrecorded.map((payout) => payout.report.apartmentId)).toEqual([1]);
-
-    // "Try again" resends every unrecorded payout.
-    const sent = unrecorded.map((payout) => payout.report);
     unrecorded = stillUnrecorded(
       unrecorded,
-      sent,
-      await recordPayouts(sent, page.record),
+      await releaseAndRecord(first.escrow, first.pay, page.record),
     );
+    page.env.rpc.failing = false;
+    const firstPayout = page.requests[0].body!.txSignature as string;
+
+    // 2. Release escrow 2; recording it succeeds.
+    unrecorded = stillUnrecorded(
+      unrecorded,
+      await releaseAndRecord(second.escrow, second.pay, page.record),
+    );
+    expect(second.status()).toBe("released");
+    expect(first.status()).toBe("confirmed");
+    expect(unrecorded.map((payout) => payout.report.txSignature)).toEqual([
+      firstPayout,
+    ]);
+
+    // 3. "Try again" sends escrow 1's report again, which is now recorded.
+    page.requests.length = 0;
+    unrecorded = stillUnrecorded(
+      unrecorded,
+      await retryPayouts(unrecorded, page.record),
+    );
+    expect(page.requests).toEqual([
+      {
+        url: "/api/bookings",
+        method: "PATCH",
+        body: expect.objectContaining({
+          status: "released",
+          txSignature: firstPayout,
+          apartmentId: 1,
+          checkInDate: STAY.checkInDate,
+        }),
+      },
+    ]);
     expect(unrecorded).toEqual([]);
     expect(first.status()).toBe("released");
   });
@@ -196,7 +210,7 @@ describe("releasing a payment on the admin page", () => {
       { report: other, error: new Error("other") },
     ];
     const again = [{ report, error: new Error("second") }];
-    expect(stillUnrecorded(before, [report], again)).toEqual([
+    expect(stillUnrecorded(before, { sent: [report], failed: again })).toEqual([
       { report: other, error: new Error("other") },
       { report, error: new Error("second") },
     ]);
@@ -220,6 +234,29 @@ describe("the admin page's counts", () => {
     expect(await fetchBookingCounts(page.fetchFn)).toEqual({
       completed: 2,
       released: 1,
+    });
+  });
+
+  it("Completed comes from the database, Total adds paid-out stays to open escrows", async () => {
+    const page = adminPage();
+    const released = page.stay(1);
+    page.stay(2);
+    await releaseAndRecord(released.escrow, released.pay, page.record);
+    page.env.clock.now = Date.parse("2026-12-02T00:00:00Z");
+    const counts = await fetchBookingCounts(page.fetchFn);
+
+    // Room 2's escrow is still open; its rent_ended flag is never set, and
+    // a paid-out escrow is closed, so the list cannot tell what is completed.
+    const open = [{ canRelease: true, rentEnded: false }];
+    expect(adminTiles(open, counts)).toEqual({
+      total: 2,
+      pendingRelease: 1,
+      completed: 2,
+    });
+    expect(adminTiles(open, undefined)).toEqual({
+      total: 1,
+      pendingRelease: 1,
+      completed: undefined,
     });
   });
 
