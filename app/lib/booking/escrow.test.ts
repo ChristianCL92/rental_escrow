@@ -1,10 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import {
   bookingPhase,
-  checkInCalendarDate,
+  stayCalendarDate,
   escrowCheckInTime,
   escrowRentTime,
   formatDeadline,
+  rentTimeForDay,
+  stayDay,
+  stayInstant,
 } from "./escrow";
 
 describe("escrowCheckInTime", () => {
@@ -24,10 +27,10 @@ describe("escrowCheckInTime", () => {
   });
 });
 
-describe("checkInCalendarDate", () => {
+describe("stayCalendarDate", () => {
   it("round-trips the picked calendar day through the on-chain instant", () => {
     const picked = new Date(2026, 10, 20);
-    const day = checkInCalendarDate(escrowCheckInTime(picked));
+    const day = stayCalendarDate(escrowCheckInTime(picked));
     expect([day.getFullYear(), day.getMonth(), day.getDate()]).toEqual([
       2026, 10, 20,
     ]);
@@ -52,22 +55,35 @@ describe("formatDeadline", () => {
 
 describe("bookingPhase", () => {
   const checkInDate = new Date(Date.UTC(2026, 10, 20));
-  const before = Date.UTC(2026, 10, 19, 23, 59);
-  const at = checkInDate.getTime();
+  const checkOutDate = new Date(Date.UTC(2026, 10, 23));
+  const stay = { checkInDate, checkOutDate };
 
   it("is upcoming before check-in", () => {
-    expect(bookingPhase({ checkInDate, rentEnded: false }, before)).toBe(
-      "upcoming",
-    );
+    expect(bookingPhase(stay, Date.UTC(2026, 10, 19, 23, 59))).toBe("upcoming");
   });
 
   it("is active from the check-in instant, as the program allows release", () => {
-    expect(bookingPhase({ checkInDate, rentEnded: false }, at)).toBe("active");
+    expect(bookingPhase(stay, checkInDate.getTime())).toBe("active");
+    expect(bookingPhase(stay, Date.UTC(2026, 10, 22, 23, 59))).toBe("active");
   });
 
-  it("is completed once the payment was released", () => {
-    expect(bookingPhase({ checkInDate, rentEnded: true }, before)).toBe(
-      "completed",
-    );
+  it("is completed from check-out on, whether or not it was paid out", () => {
+    expect(bookingPhase(stay, checkOutDate.getTime())).toBe("completed");
+    expect(bookingPhase(stay, Date.UTC(2027, 0, 1))).toBe("completed");
+  });
+});
+
+describe("stayInstant and stayDay", () => {
+  it("place a stay day at midnight UTC and back", () => {
+    const instant = stayInstant("2026-11-20");
+    expect(instant.toISOString()).toBe("2026-11-20T00:00:00.000Z");
+    expect(instant.getTime() / 1000).toBe(rentTimeForDay("2026-11-20"));
+    expect(stayDay(instant)).toBe("2026-11-20");
+  });
+
+  it("give an on-chain check-in its booked day, not the guest's local day", () => {
+    // 7 PM on Nov 19 in Colombia is check-in on Nov 20.
+    const escrowCheckIn = new Date(Date.UTC(2026, 10, 20));
+    expect(stayDay(escrowCheckIn)).toBe("2026-11-20");
   });
 });

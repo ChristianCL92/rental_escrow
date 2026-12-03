@@ -23,6 +23,8 @@ import { describeSignInError, errorDetail } from "@/lib/booking/errors";
 import { SESSION_TTL_MS } from "@/lib/booking/auth-message";
 import { useDemoWallet } from "@/components/demo-wallet/DemoWalletProvider";
 import TryDemoWalletButton from "@/components/demo-wallet/TryDemoWalletButton";
+import { stayCalendarDate } from "@/lib/booking/escrow";
+import type { GuestBooking } from "@/lib/booking/guest-bookings";
 
 export const GuestPage = () => {
   const {
@@ -49,8 +51,8 @@ export const GuestPage = () => {
 
   const { connected, publicKey } = useWallet();
   const { enabled: demoOffered, isDemo } = useDemoWallet();
-  const [cancelId, setCancelId] = useState<number | null>(null);
-  const [failedCancelId, setFailedCancelId] = useState<number | null>(null);
+  const [cancelKey, setCancelKey] = useState<string | null>(null);
+  const [failedCancelKey, setFailedCancelKey] = useState<string | null>(null);
   const { cancelRecord } = useBookingAPI();
 
   // The demo wallet signs El Solar's free messages by itself, so it signs
@@ -69,11 +71,14 @@ export const GuestPage = () => {
     signIn();
   }, [isDemo, needsSignIn, wallet, signIn]);
 
-  const handleCancelation = (apartmentId: number, checkInDate: Date) => {
-    setCancelId(apartmentId);
-    setFailedCancelId(null);
+  const handleCancelation = (booking: GuestBooking) => {
+    setCancelKey(booking.key);
+    setFailedCancelKey(null);
     cancelBookingMutation(
-      { apartmentId, checkInDate },
+      {
+        apartmentId: booking.apartmentId,
+        checkInDate: stayCalendarDate(booking.checkInDate),
+      },
       {
         // Free the dates only once the refund went through on-chain; a
         // refused signature, or a rejected or failed cancel, leaves the
@@ -92,8 +97,8 @@ export const GuestPage = () => {
             );
           }
         },
-        onError: () => setFailedCancelId(apartmentId),
-        onSettled: () => setCancelId(null),
+        onError: () => setFailedCancelKey(booking.key),
+        onSettled: () => setCancelKey(null),
       },
     );
   };
@@ -280,15 +285,13 @@ export const GuestPage = () => {
         {bookings.map((booking) => {
           return (
             <GuestBookings
-              key={booking.publicKey.toBase58()}
+              key={booking.key}
               booking={booking}
               now={now}
               isCanceling={isCanceling}
               onCancel={handleCancelation}
-              cancelingId={cancelId}
-              cancelError={
-                failedCancelId === booking.apartmentId ? cancelError : null
-              }
+              cancelingKey={cancelKey}
+              cancelError={failedCancelKey === booking.key ? cancelError : null}
               cancelReset={cancelReset}
               demoWallet={isDemo}
             />

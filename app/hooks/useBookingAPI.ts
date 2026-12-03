@@ -1,7 +1,7 @@
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useCallback, useState } from "react";
 import { format } from "date-fns";
-import { ApiError } from "@/lib/booking/errors";
+import { apiError } from "@/lib/booking/errors";
 import type { SignedAuth } from "@/lib/booking/auth-message";
 import type { Stay } from "@/lib/booking/limits";
 import { signBookingAction } from "@/lib/booking/signing";
@@ -40,25 +40,6 @@ const sendJson = (method: string, body: unknown) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-
-/**
- * Builds an ApiError from a failed response. The routes answer with
- * `{ error }` (and the rate limiter with `{ text }`); the body may also not be
- * JSON at all when a proxy or the dev server fails first.
- */
-const apiError = async (
-  response: Response,
-  fallback: string,
-): Promise<ApiError> => {
-  let message = fallback;
-  try {
-    const body = await response.json();
-    message = body?.error || body?.message || body?.text || fallback;
-  } catch {
-    // keep the fallback
-  }
-  return new ApiError(message, response.status);
-};
 
 const useBookingAPI = () => {
   const [isChecking, setIsChecking] = useState(false);

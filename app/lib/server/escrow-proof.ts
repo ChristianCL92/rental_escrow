@@ -6,15 +6,19 @@ import {
   decodeEscrowAccount,
   decodeInitialize,
   escrowAddress,
+  escrowInstructionName,
   INITIALIZE_ACCOUNTS,
   PROGRAM_ID,
+  PROGRAM_OWNER,
+  RELEASE_ACCOUNTS,
 } from "@/lib/solana/escrow-account";
 import type { ChainTransaction, EscrowChain } from "./chain";
 
 /**
  * On-chain proof behind booking status changes. A booking is confirmed only
  * by a transaction that really funded this guest's escrow for this room and
- * these dates, and cancelled or released only when that escrow is not open.
+ * these dates, marked released only by the owner's payout of that escrow,
+ * and cancelled or freed only when that escrow is not open.
  */
 
 /** What the guest pays for a stay, in USDC base units. */
@@ -33,15 +37,45 @@ const TX_SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 export const isTxSignature = (value: unknown): value is string =>
   typeof value === "string" && TX_SIGNATURE.test(value);
 
+export type ChainRefusal = { ok: false; status: 409 | 503; error: string };
+
 export type FundingCheck =
-  | { ok: true }
-  | { ok: false; status: 409 | 503; error: string };
+  | {
+      ok: true;
+      /** What the payment put in escrow, in USDC base units. */
+      amount: bigint;
+    }
+  | ChainRefusal;
 
 export interface FundingOptions {
   /** Lookups before a missing transaction counts as not on chain. */
   attempts?: number;
   sleep?: (ms: number) => Promise<void>;
 }
+
+const refuse = (error: string): ChainRefusal => ({
+  ok: false,
+  status: 409,
+  error,
+});
+
+/**
+ * Reads a transaction the browser just reported. The browser reports it as
+ * soon as its own RPC node confirms it; ours can lag a moment behind, so a
+ * missing transaction is looked up `attempts` times. Throws when the network
+ * cannot be read.
+ */
+const reportedTransaction = async (
+  chain: EscrowChain,
+  txSignature: string,
+  { attempts = 3, sleep }: FundingOptions,
+): Promise<ChainTransaction | null> => {
+  for (let attempt = 1; ; attempt++) {
+    const tx = await chain.getTransaction(txSignature);
+    if (tx || attempt >= attempts) return tx;
+    await sleep?.(1500);
+  }
+};
 
 /**
  * Checks that `txSignature` is a successful transaction, signed by `wallet`,
@@ -53,17 +87,11 @@ export const verifyFunding = async (
   txSignature: string,
   wallet: string,
   stay: Stay,
-  { attempts = 3, sleep }: FundingOptions = {},
+  options: FundingOptions = {},
 ): Promise<FundingCheck> => {
-  let tx = null;
+  let tx: ChainTransaction | null;
   try {
-    // The browser reports the payment as soon as its own RPC node confirms
-    // it; ours can lag a moment behind.
-    for (let attempt = 1; attempt <= attempts; attempt++) {
-      tx = await chain.getTransaction(txSignature);
-      if (tx || attempt === attempts) break;
-      await sleep?.(1500);
-    }
+    tx = await reportedTransaction(chain, txSignature, options);
   } catch (error) {
     console.error("payment lookup failed:", error);
     return {
@@ -73,11 +101,6 @@ export const verifyFunding = async (
     };
   }
 
-  const refuse = (error: string): FundingCheck => ({
-    ok: false,
-    status: 409,
-    error,
-  });
   if (!tx) return refuse("This payment is not on the network.");
   if (tx.failed) return refuse("This payment failed on the network.");
   if (!tx.signers.includes(wallet)) {
@@ -86,8 +109,83 @@ export const verifyFunding = async (
 
   const amount = stayAmount(stay);
   return amount !== null && fundedAmount(tx, wallet, stay) === amount
-    ? { ok: true }
+    ? { ok: true, amount }
     : refuse("This payment did not fund this booking's escrow.");
+};
+
+/** The booking a reported payout is for: its guest, room and check-in day. */
+export interface ReleasedStay {
+  wallet: string;
+  apartmentId: number;
+  checkInDate: string;
+}
+
+export type ReleaseCheck =
+  | {
+      ok: true;
+      /** When the payout landed, Unix seconds. */
+      blockTime: number;
+    }
+  | ChainRefusal;
+
+/**
+ * Checks that `txSignature` is a successful transaction, signed by the
+ * property owner, whose `release_payment` instruction paid out the escrow of
+ * `booking`'s guest for its room, at or after its check-in.
+ *
+ * `cancel_booking` closes the same escrow, so a closed escrow alone proves
+ * nothing: only this transaction does. The program clears the escrow's data
+ * when it closes it, so the transaction does not name the check-in day; a
+ * guest holds one escrow per room at a time, and the program pays out only
+ * from check-in on, so a payout before this booking's check-in was for an
+ * earlier booking. The caller rules out later bookings of the same room.
+ */
+export const verifyRelease = async (
+  chain: EscrowChain,
+  txSignature: string,
+  booking: ReleasedStay,
+  options: FundingOptions = {},
+): Promise<ReleaseCheck> => {
+  const unreadable: ChainRefusal = {
+    ok: false,
+    status: 503,
+    error: "We couldn't check the payout on the network. Please try again.",
+  };
+  let tx: ChainTransaction | null;
+  try {
+    tx = await reportedTransaction(chain, txSignature, options);
+  } catch (error) {
+    console.error("payout lookup failed:", error);
+    return unreadable;
+  }
+
+  if (!tx) return refuse("This payout is not on the network.");
+  if (tx.failed) return refuse("This payout failed on the network.");
+  const owner = PROGRAM_OWNER.toBase58();
+  if (!tx.signers.includes(owner)) {
+    return refuse("This payout was not signed by the property owner.");
+  }
+
+  const escrow = escrowAddress(
+    new PublicKey(booking.wallet),
+    booking.apartmentId,
+  ).toBase58();
+  const releasesEscrow = tx.instructions.some(
+    (ix) =>
+      ix.programId === PROGRAM_ID.toBase58() &&
+      escrowInstructionName(ix.data) === "release_payment" &&
+      ix.accounts[RELEASE_ACCOUNTS.escrow] === escrow &&
+      ix.accounts[RELEASE_ACCOUNTS.guest] === booking.wallet &&
+      ix.accounts[RELEASE_ACCOUNTS.owner] === owner,
+  );
+  if (!releasesEscrow) {
+    return refuse("This transaction did not pay out this booking.");
+  }
+  if (tx.blockTime === null) return unreadable;
+  if (tx.blockTime < rentTimeForDay(booking.checkInDate)) {
+    return refuse("This transaction did not pay out this booking.");
+  }
+  return { ok: true, blockTime: tx.blockTime };
 };
 
 /**

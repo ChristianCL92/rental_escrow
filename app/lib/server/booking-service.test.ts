@@ -6,6 +6,7 @@ import type { Stay } from "@/lib/booking/limits";
 import { properties } from "@/lib/properties";
 import {
   bookedDates,
+  bookingCounts,
   checkAvailability,
   createHold,
   guestBookings,
@@ -341,6 +342,7 @@ describe("confirming (PATCH status confirmed)", () => {
     expect(env.repo.rows.get(bookingId)).toMatchObject({
       status: "confirmed",
       tx_signature: txSignature,
+      amount: 60_000_000, // what the escrow holds, in USDC base units
     });
   });
 
@@ -833,5 +835,309 @@ describe("My Bookings (session and GET /api/bookings/guest)", () => {
     const env = setup();
     const auth = signAs(guest, "reserve", STAY, fresh(env));
     expect((await startSession({ auth }, env.deps)).status).toBe(401);
+  });
+});
+
+describe("recording a payout (PATCH status released)", () => {
+  /** Sets the clock, and so the block time of new transactions. */
+  const setTime = (env: Env, iso: string) => {
+    env.clock.now = Date.parse(iso);
+  };
+
+  const report = (
+    env: Env,
+    txSignature: string,
+    stay: Stay = STAY,
+    who = guest,
+  ) =>
+    updateBooking(
+      {
+        status: "released",
+        txSignature,
+        guestWallet: who.publicKey.toBase58(),
+        apartmentId: stay.apartmentId,
+        checkInDate: stay.checkInDate,
+      },
+      env.deps,
+    );
+
+  /** A confirmed booking whose stay has started and been paid out. */
+  const paidOut = async (env: Env, stay: Stay = STAY, who = guest) => {
+    const { bookingId, txSignature } = await confirmedBooking(env, who, stay);
+    setTime(env, `${stay.checkInDate}T10:00:00.000Z`);
+    const payout = env.rpc.release(who.publicKey, stay.apartmentId);
+    return { bookingId, txSignature, payout };
+  };
+
+  const NOT_THIS_BOOKING = {
+    status: 409,
+    body: { error: "This transaction did not pay out this booking." },
+  };
+
+  test("the owner's payout marks the booking released, keeping its payment", async () => {
+    const env = setup();
+    const { bookingId, txSignature, payout } = await paidOut(env);
+    const result = await report(env, payout);
+    expect(result.status).toBe(200);
+    expect(env.repo.rows.get(bookingId)).toMatchObject({
+      status: "released",
+      tx_signature: txSignature,
+      amount: 60_000_000,
+    });
+  });
+
+  test("reporting the same payout again changes nothing", async () => {
+    const env = setup();
+    const { bookingId, payout } = await paidOut(env);
+    const first = await report(env, payout);
+    const before = env.repo.rows.get(bookingId);
+    env.clock.advance(60_000);
+    const again = await report(env, payout);
+    expect(again).toEqual(first);
+    expect(env.repo.rows.get(bookingId)).toEqual(before!);
+  });
+
+  test("a payout not signed by the property owner is refused", async () => {
+    const env = setup();
+    const { bookingId } = await paidOut(env);
+    const forged = env.rpc.release(guest.publicKey, STAY.apartmentId, {
+      signer: attacker.publicKey,
+    });
+    expect(await report(env, forged)).toEqual({
+      status: 409,
+      body: { error: "This payout was not signed by the property owner." },
+    });
+    expect(env.repo.rows.get(bookingId)!.status).toBe("confirmed");
+  });
+
+  test("the guest's refund, which also closes the escrow, is not a payout", async () => {
+    const env = setup();
+    const { bookingId } = await confirmedBooking(env);
+    const refund = env.rpc.refund(guest, STAY.apartmentId);
+    expect((await report(env, refund)).status).toBe(409);
+    expect(env.repo.rows.get(bookingId)!.status).toBe("confirmed");
+  });
+
+  test("another guest's payout cannot mark this booking released", async () => {
+    const env = setup();
+    const { bookingId } = await confirmedBooking(env);
+    const theirs = await paidOut(env, { ...STAY, apartmentId: 2 }, attacker);
+    expect(await report(env, theirs.payout)).toEqual(NOT_THIS_BOOKING);
+    expect(env.repo.rows.get(bookingId)!.status).toBe("confirmed");
+  });
+
+  test("a payout of one stay cannot mark the guest's other stay in the room", async () => {
+    const env = setup();
+    const first = await paidOut(env);
+    const LATER: Stay = {
+      apartmentId: STAY.apartmentId,
+      checkInDate: "2026-12-10",
+      checkOutDate: "2026-12-12",
+    };
+    const second = await paidOut(env, LATER);
+
+    // The earlier payout came before the later stay's check-in, and the
+    // later payout came after the later stay checked in.
+    expect(await report(env, first.payout, LATER)).toEqual(NOT_THIS_BOOKING);
+    expect(await report(env, second.payout)).toEqual(NOT_THIS_BOOKING);
+    expect(env.repo.rows.get(first.bookingId)!.status).toBe("confirmed");
+    expect(env.repo.rows.get(second.bookingId)!.status).toBe("confirmed");
+
+    expect((await report(env, first.payout)).status).toBe(200);
+    expect((await report(env, second.payout, LATER)).status).toBe(200);
+    expect(env.repo.rows.get(first.bookingId)!.status).toBe("released");
+    expect(env.repo.rows.get(second.bookingId)!.status).toBe("released");
+  });
+
+  test("an unpaid hold, a cancelled booking or no booking cannot be released", async () => {
+    const env = setup();
+    await reserve(env);
+    setTime(env, `${STAY.checkInDate}T10:00:00.000Z`);
+    const payout = env.rpc.release(guest.publicKey, STAY.apartmentId);
+    expect(await report(env, payout)).toEqual({
+      status: 409,
+      body: { error: "This booking was never confirmed, so it has no payout." },
+    });
+
+    const cancelled = setup();
+    const { bookingId } = await confirmedBooking(cancelled);
+    await cancelled.repo.setStatus(bookingId, ["confirmed"], "cancelled");
+    setTime(cancelled, `${STAY.checkInDate}T10:00:00.000Z`);
+    const late = cancelled.rpc.release(guest.publicKey, STAY.apartmentId);
+    expect((await report(cancelled, late)).status).toBe(404);
+    expect((await report(cancelled, late, STAY, attacker)).status).toBe(404);
+  });
+
+  test("the payout is looked up only for a booking that exists", async () => {
+    const env = setup();
+    await report(env, "5".repeat(87));
+    expect(env.rpc.calls).not.toContain("getTransaction");
+  });
+
+  test("an RPC outage keeps the booking confirmed and asks to retry", async () => {
+    const env = setup();
+    const { bookingId, payout } = await paidOut(env);
+    env.rpc.failing = true;
+    expect((await report(env, payout)).status).toBe(503);
+    expect(env.repo.rows.get(bookingId)!.status).toBe("confirmed");
+  });
+
+  test("bad input is refused", async () => {
+    const env = setup();
+    const valid = {
+      status: "released",
+      txSignature: "5".repeat(87),
+      guestWallet: guest.publicKey.toBase58(),
+      apartmentId: 1,
+      checkInDate: STAY.checkInDate,
+    };
+    for (const change of [
+      { txSignature: "not-a-signature" },
+      { guestWallet: "not-a-wallet" },
+      { apartmentId: 99 },
+      { checkInDate: "30/11/2026" },
+    ]) {
+      const result = await updateBooking({ ...valid, ...change }, env.deps);
+      expect(result.status).toBe(400);
+    }
+  });
+
+  test("a released stay keeps its nights until check-out", async () => {
+    const env = setup();
+    const { payout } = await paidOut(env);
+    await report(env, payout);
+    const taken = await checkAvailability(
+      { ...STAY, checkInDate: "2026-12-01", checkOutDate: "2026-12-03" },
+      env.deps,
+    );
+    expect(taken.body).toMatchObject({ available: false });
+    const calendar = await bookedDates("1", env.deps);
+    expect(calendar.body).toEqual({
+      bookings: [
+        {
+          check_in_date: STAY.checkInDate,
+          check_out_date: STAY.checkOutDate,
+        },
+      ],
+    });
+  });
+
+  test("the admin counts stays past check-out, paid out or not, and paid-out stays", async () => {
+    const env = setup();
+    expect(await bookingCounts(env.deps)).toEqual({
+      status: 200,
+      body: { completed: 0, released: 0 },
+    });
+    // STAY (Nov 30 - Dec 2) is paid out on its check-in day; another guest's
+    // stay in room 2 is never paid out; a hold is never paid.
+    const { payout } = await paidOut(env);
+    await report(env, payout);
+    await confirmedBooking(env, attacker, { ...STAY, apartmentId: 2 });
+    await reserve(env, guest, { ...STAY, apartmentId: 3 });
+
+    // Paid out, but the stay has not ended: not completed yet.
+    setTime(env, "2026-12-01T23:59:59.000Z");
+    expect((await bookingCounts(env.deps)).body).toEqual({
+      completed: 0,
+      released: 1,
+    });
+
+    // From check-out day on, both paid stays are completed.
+    setTime(env, "2026-12-02T00:00:00.000Z");
+    expect((await bookingCounts(env.deps)).body).toEqual({
+      completed: 2,
+      released: 1,
+    });
+  });
+
+  test("a late payout is recorded even after the guest booked the room again", async () => {
+    const env = setup();
+    const { bookingId } = await confirmedBooking(env);
+    // STAY (Nov 30 - Dec 2) is paid out late, on Dec 10, and not recorded.
+    setTime(env, "2026-12-10T15:00:00.000Z");
+    const payout = env.rpc.release(guest.publicKey, STAY.apartmentId);
+    // The escrow is closed, so the guest books the room again from that day.
+    env.clock.advance(60_000);
+    const NEXT: Stay = {
+      apartmentId: STAY.apartmentId,
+      checkInDate: "2026-12-10",
+      checkOutDate: "2026-12-12",
+    };
+    const next = await confirmedBooking(env, guest, NEXT);
+
+    expect((await report(env, payout)).status).toBe(200);
+    expect(env.repo.rows.get(bookingId)!.status).toBe("released");
+    expect(await report(env, payout, NEXT)).toEqual(NOT_THIS_BOOKING);
+    expect(env.repo.rows.get(next.bookingId)!.status).toBe("confirmed");
+  });
+
+  test("an expired, never-paid hold on a later stay does not block the payout", async () => {
+    const env = setup();
+    const { bookingId } = await confirmedBooking(env);
+    // On Dec 8, with STAY (Nov 30 - Dec 2) not paid out yet, the guest holds
+    // the room from Dec 10, but cannot pay: their escrow for it is still open.
+    setTime(env, "2026-12-08T09:00:00.000Z");
+    const NEXT: Stay = {
+      apartmentId: STAY.apartmentId,
+      checkInDate: "2026-12-10",
+      checkOutDate: "2026-12-12",
+    };
+    const hold = await reserve(env, guest, NEXT);
+    const holdId = (hold.body as { booking: { id: string } }).booking.id;
+
+    setTime(env, "2026-12-10T15:00:00.000Z");
+    const payout = env.rpc.release(guest.publicKey, STAY.apartmentId);
+    expect((await report(env, payout)).status).toBe(200);
+    expect(env.repo.rows.get(bookingId)!.status).toBe("released");
+    expect(env.repo.rows.has(holdId)).toBe(false);
+  });
+
+  test("a later hold still within its time to pay blocks the payout until it expires", async () => {
+    const env = setup();
+    const { bookingId } = await confirmedBooking(env);
+    const NEXT: Stay = {
+      apartmentId: STAY.apartmentId,
+      checkInDate: "2026-12-10",
+      checkOutDate: "2026-12-12",
+    };
+    setTime(env, "2026-12-10T14:55:00.000Z");
+    const hold = await reserve(env, guest, NEXT);
+    const holdId = (hold.body as { booking: { id: string } }).booking.id;
+    setTime(env, "2026-12-10T15:00:00.000Z");
+    const payout = env.rpc.release(guest.publicKey, STAY.apartmentId);
+
+    // The hold may yet be paid, so the payout could be its own.
+    expect(await report(env, payout)).toEqual(NOT_THIS_BOOKING);
+    expect(env.repo.rows.get(holdId)!.status).toBe("pending");
+    expect(env.repo.rows.get(bookingId)!.status).toBe("confirmed");
+
+    // Unpaid past its time, the hold is released and the payout recorded.
+    setTime(env, "2026-12-10T15:06:00.000Z");
+    expect((await report(env, payout)).status).toBe(200);
+    expect(env.repo.rows.has(holdId)).toBe(false);
+    expect(env.repo.rows.get(bookingId)!.status).toBe("released");
+  });
+
+  test("My Bookings gets the released stay with its dates and amount", async () => {
+    const env = setup();
+    const { txSignature, payout } = await paidOut(env);
+    await report(env, payout);
+    const session = await startSession(
+      { auth: signAs(guest, "view", {}, fresh(env)) },
+      env.deps,
+    );
+    const { token } = session.body as { token: string };
+    const result = await guestBookings(`Bearer ${token}`, env.deps);
+    expect((result.body as { bookings: unknown[] }).bookings).toEqual([
+      {
+        id: expect.any(String),
+        apartment_id: 1,
+        check_in_date: STAY.checkInDate,
+        check_out_date: STAY.checkOutDate,
+        status: "released",
+        tx_signature: txSignature,
+        amount: 60_000_000,
+      },
+    ]);
   });
 });

@@ -18,16 +18,28 @@ export const escrowCheckInTime = (checkIn: Date): Date =>
   );
 
 /**
- * The reverse of escrowCheckInTime: the guest's check-in calendar day for an
- * on-chain `rent_time`, as a local date. Formatting the raw instant instead
- * would show the previous day to guests west of UTC (e.g. Colombia).
+ * The reverse of escrowCheckInTime: the guest's calendar day for an
+ * on-chain `rent_time` (or any stay instant at midnight UTC, such as a
+ * check-out from stayInstant), as a local date. Formatting the raw instant
+ * instead would show the previous day to guests west of UTC (e.g. Colombia).
  */
-export const checkInCalendarDate = (escrowCheckIn: Date): Date =>
+export const stayCalendarDate = (stayInstant: Date): Date =>
   new Date(
-    escrowCheckIn.getUTCFullYear(),
-    escrowCheckIn.getUTCMonth(),
-    escrowCheckIn.getUTCDate(),
+    stayInstant.getUTCFullYear(),
+    stayInstant.getUTCMonth(),
+    stayInstant.getUTCDate(),
   );
+
+/**
+ * A stay day sent as "yyyy-mm-dd" (the database's check-in and check-out)
+ * as an instant: midnight UTC of that day, like the escrow's `rent_time`.
+ */
+export const stayInstant = (day: string): Date =>
+  new Date(rentTimeForDay(day) * 1000);
+
+/** The reverse of stayInstant: the "yyyy-mm-dd" day of a stay instant. */
+export const stayDay = (instant: Date): string =>
+  instant.toISOString().slice(0, 10);
 
 /** Unix seconds for the program's `rent_time` argument. */
 export const escrowRentTime = (checkIn: Date): number =>
@@ -55,13 +67,18 @@ export const formatDeadline = (
 
 export type BookingPhase = "upcoming" | "active" | "completed";
 
-/** Where a booking stands relative to the escrow rules at time `now`. */
+/**
+ * Where a stay stands at time `now`: upcoming before check-in, active from
+ * check-in (when the program lets the owner collect) until check-out, and
+ * completed from check-out on. Whether the owner has been paid out yet does
+ * not change it. Both dates are stay instants, midnight UTC of their day.
+ */
 export const bookingPhase = (
-  booking: { checkInDate: Date; rentEnded: boolean },
+  booking: { checkInDate: Date; checkOutDate: Date },
   now: number,
 ): BookingPhase => {
-  if (booking.rentEnded) return "completed";
-  return booking.checkInDate.getTime() <= now ? "active" : "upcoming";
+  if (now < booking.checkInDate.getTime()) return "upcoming";
+  return now < booking.checkOutDate.getTime() ? "active" : "completed";
 };
 
 /** USDC has 6 decimals: 1 USDC = 1_000_000 base units. */

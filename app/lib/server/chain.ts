@@ -24,6 +24,8 @@ export interface ChainTransaction {
   signers: string[];
   /** Top-level instructions, in order. */
   instructions: ChainInstruction[];
+  /** When the transaction's block was produced, Unix seconds, if known. */
+  blockTime: number | null;
 }
 
 export interface EscrowChain {
@@ -80,6 +82,7 @@ export const createEscrowChain = (
         accounts: ix.accountKeyIndexes.map((index) => keys[index]),
         data: ix.data,
       })),
+      blockTime: tx.blockTime ?? null,
     };
   },
 });

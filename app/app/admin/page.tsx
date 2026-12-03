@@ -5,6 +5,7 @@ import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import { format } from "date-fns";
 import { useWallet } from "@solana/wallet-adapter-react";
 import useEscrowQueries from "@/hooks/useEscrowQueries";
+import { adminTiles } from "@/lib/booking/release";
 
 const AdminPage = () => {
   const [releasingId, setReleasingId] = useState<string | null>(null);
@@ -16,30 +17,29 @@ const AdminPage = () => {
     isError,
     error,
     refetch,
+    counts,
     releasePayment,
     isReleasing,
     releaseError,
+    unrecorded,
+    isRecording,
+    retryRecord,
   } = useEscrowQueries();
+  const tiles = adminTiles(escrows, counts);
 
   const handleRelease = async (escrow: EscrowInfo) => {
     const escrowKey = escrow.publicKey.toBase58();
     setReleasingId(escrowKey);
 
-    releasePayment(
-      {
-        apartmentId: escrow.apartmentId,
-        guestAddress: escrow.guestAddress,
+    releasePayment(escrow, {
+      onSuccess: () => {
+        setReleasingId(null);
       },
-      {
-        onSuccess: () => {
-          setReleasingId(null);
-        },
-        onError: (err) => {
-          console.error("Transaction failed to release:", err);
-          setReleasingId(null);
-        },
+      onError: (err) => {
+        console.error("Transaction failed to release:", err);
+        setReleasingId(null);
       },
-    );
+    });
   };
 
   if (!connected) {
@@ -91,6 +91,36 @@ const AdminPage = () => {
             </button>
           </div>
         </div>
+        {unrecorded.length > 0 && (
+          <div
+            role="alert"
+            className="mb-6 p-4 bg-yellow-900/50 border border-yellow-500 rounded text-yellow-100"
+          >
+            <p className="font-semibold">
+              {unrecorded.length === 1
+                ? "A payment was released, but it was not recorded."
+                : `${unrecorded.length} payments were released, but they were not recorded.`}
+            </p>
+            <p className="mt-1 text-sm">
+              The guest&apos;s stay will not show in My Bookings until it is.
+            </p>
+            <ul className="mt-2 text-sm list-disc list-inside">
+              {unrecorded.map(({ report, error }) => (
+                <li key={report.txSignature}>
+                  Room #{report.apartmentId}, check-in {report.checkInDate}:{" "}
+                  {error.message}
+                </li>
+              ))}
+            </ul>
+            <button
+              onClick={retryRecord}
+              disabled={isRecording}
+              className="mt-3 px-3 py-1 bg-yellow-600 text-white text-sm rounded hover:bg-yellow-500 disabled:opacity-50"
+            >
+              {isRecording ? "Recording..." : "Try again"}
+            </button>
+          </div>
+        )}
         {isError && (
           <div className="mb-6 p-4 bg-red-900/50 border border-red-500 rounded text-red-200">
             {error instanceof Error ? error.message : "Failed to load escrows"}
@@ -99,18 +129,18 @@ const AdminPage = () => {
         <div className="grid grid-cols-3 gap-4 mb-8">
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Total Bookings</p>
-            <p className="text-2xl font-bold text-white">{escrows.length}</p>
+            <p className="text-2xl font-bold text-white">{tiles.total}</p>
           </div>
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Pending Release</p>
             <p className="text-2xl font-bold text-yellow-400">
-              {escrows.filter((e) => e.canRelease).length}
+              {tiles.pendingRelease}
             </p>
           </div>
           <div className="bg-gray-800 p-4 rounded-lg">
             <p className="text-gray-400 text-sm">Completed</p>
             <p className="text-2xl font-bold text-green-400">
-              {escrows.filter((e) => e.rentEnded).length}
+              {tiles.completed ?? "-"}
             </p>
           </div>
         </div>

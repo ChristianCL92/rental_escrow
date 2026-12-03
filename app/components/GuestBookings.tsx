@@ -1,10 +1,7 @@
 "use client";
-import {
-  getPriceByApartmentId,
-  getPropertyNameByApartmentId,
-} from "@/lib/properties";
+import { getPropertyNameByApartmentId } from "@/lib/properties";
 import { formatUsdc } from "@/lib/money";
-import { format, addDays } from "date-fns";
+import { format } from "date-fns";
 import {
   CalendarCheck,
   CalendarDays,
@@ -15,21 +12,23 @@ import {
   Delete,
   Receipt,
 } from "lucide-react";
-import { EscrowInfo } from "@/hooks/useRentalProgram";
-import { bookingPhase, checkInCalendarDate } from "@/lib/booking/escrow";
+import { bookingPhase, stayCalendarDate } from "@/lib/booking/escrow";
+import type { GuestBooking } from "@/lib/booking/guest-bookings";
+import { nightsLabel } from "@/lib/booking/stay-summary";
 import { describeCancelError } from "@/lib/booking/errors";
 import { explorerUrl } from "@/lib/solana/network";
 import BookingErrorAlert from "./booking/BookingErrorAlert";
 
 interface BookingProps {
-  booking: EscrowInfo;
+  booking: GuestBooking;
   now: number;
 }
 
 interface GuestBookingProps extends BookingProps {
-  onCancel: (apartmentId: number, checkInDate: Date) => void;
+  onCancel: (booking: GuestBooking) => void;
   isCanceling: boolean;
-  cancelingId: number | null;
+  /** The key of the booking being cancelled. */
+  cancelingKey: string | null;
   /** Only set on the card whose cancellation failed. */
   cancelError: Error | null;
   cancelReset: () => void;
@@ -71,17 +70,16 @@ const GuestBookingCard = ({
   now,
   onCancel,
   isCanceling,
-  cancelingId,
+  cancelingKey,
   cancelError,
   cancelReset,
   demoWallet = false,
 }: GuestBookingProps) => {
-  const pricePerNight = getPriceByApartmentId(booking.apartmentId);
-  const nights = booking.amount / pricePerNight;
-  const checkInDay = checkInCalendarDate(booking.checkInDate);
-  const checkOutDate = addDays(checkInDay, nights);
-  const isThisOneCanceling = isCanceling && cancelingId === booking.apartmentId;
-  const canCancel = bookingPhase(booking, now) === "upcoming";
+  const checkInDay = stayCalendarDate(booking.checkInDate);
+  const checkOutDay = stayCalendarDate(booking.checkOutDate);
+  const isThisOneCanceling = isCanceling && cancelingKey === booking.key;
+  const canCancel =
+    !booking.released && bookingPhase(booking, now) === "upcoming";
 
   return (
     <div className="rounded-lg border p-4 transition-shadow hover:shadow-lg">
@@ -98,13 +96,11 @@ const GuestBookingCard = ({
         </div>
         <div className="flex items-center gap-2">
           <CalendarCheck className="h-4 w-4" />
-          <span>Check-out: {format(checkOutDate, "MMM d, yyyy")}</span>
+          <span>Check-out: {format(checkOutDay, "MMM d, yyyy")}</span>
         </div>
         <div className="flex items-center gap-2">
           <Moon className="h-4 w-4" />
-          <span>
-            {nights} night{nights > 1 ? "s" : ""}
-          </span>
+          <span>{nightsLabel(booking.nights)}</span>
         </div>
         {booking.txSignature && (
           <div className="flex items-center gap-2">
@@ -122,7 +118,7 @@ const GuestBookingCard = ({
           <div className="flex items-center gap-2">
             <Delete className="h-4 w-4" />
             <button
-              onClick={() => onCancel(booking.apartmentId, checkInDay)}
+              onClick={() => onCancel(booking)}
               disabled={isThisOneCanceling}
               className="p-2 border rounded-lg text-sm font-bold hover:bg-destructive/10 
                  text-destructive disabled:opacity-50 cursor-pointer"
@@ -140,12 +136,14 @@ const GuestBookingCard = ({
           />
         )}
       </div>
-      <div className="mt-3 pt-3 border-t flex justify-between items-center">
-        <span className="text-sm text-muted-foreground">Total paid</span>
-        <span className="text-lg font-bold text-foreground">
-          {formatUsdc(booking.amount)}
-        </span>
-      </div>
+      {booking.amount !== null && (
+        <div className="mt-3 pt-3 border-t flex justify-between items-center">
+          <span className="text-sm text-muted-foreground">Total paid</span>
+          <span className="text-lg font-bold text-foreground">
+            {formatUsdc(booking.amount)}
+          </span>
+        </div>
+      )}
     </div>
   );
 };

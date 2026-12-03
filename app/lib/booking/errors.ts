@@ -47,6 +47,25 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Builds an ApiError from a failed response. The routes answer with
+ * `{ error }` (and the rate limiter with `{ text }`); the body may also not be
+ * JSON at all when a proxy or the dev server fails first.
+ */
+export const apiError = async (
+  response: Response,
+  fallback: string,
+): Promise<ApiError> => {
+  let message = fallback;
+  try {
+    const body = await response.json();
+    message = body?.error || body?.message || body?.text || fallback;
+  } catch {
+    // keep the fallback
+  }
+  return new ApiError(message, response.status);
+};
+
 /** The availability check found overlapping bookings. */
 export class DatesTakenError extends Error {
   constructor(message = "Selected dates overlap an existing booking") {

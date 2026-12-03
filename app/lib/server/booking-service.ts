@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { HOLD_TTL_MS, SESSION_TTL_MS } from "@/lib/booking/auth-message";
-import { rentTimeForDay } from "@/lib/booking/escrow";
+import { rentTimeForDay, stayDay } from "@/lib/booking/escrow";
 import {
   demoStayError,
   isApartmentId,
+  isWalletAddress,
   parseDay,
   parseStay,
   Stay,
@@ -24,8 +25,14 @@ import {
   isTxSignature,
   StayOf,
   verifyFunding,
+  verifyRelease,
 } from "./escrow-proof";
-import { escrowOf, releaseStaleBookings, releaseWalletHolds } from "./holds";
+import {
+  escrowOf,
+  parseTimestamp,
+  releaseStaleBookings,
+  releaseWalletHolds,
+} from "./holds";
 import {
   AuthFailure,
   AuthResult,
@@ -40,7 +47,9 @@ import {
  * checks, in order: the request's shape and the booking limits, the wallet
  * signature for exactly this action and stay, ownership of the booking, and
  * the chain where the change depends on a payment. Only then is the
- * signature marked used and the row written.
+ * signature marked used and the row written. Recording the owner's payout
+ * needs no signature: anyone may report it, and only the payout transaction
+ * itself, checked on chain, can mark a booking released.
  */
 
 export interface ServiceDeps {
@@ -91,6 +100,7 @@ const guestView = (row: BookingRow) => ({
   check_out_date: row.check_out_date,
   status: row.status,
   tx_signature: row.tx_signature,
+  amount: row.amount,
 });
 
 /** Overlapping bookings still standing once stale bookings are released. */
@@ -252,6 +262,10 @@ const confirmBooking = async (
     { sleep: deps.sleep },
   );
   if (!funding.ok) return fail(funding.status, funding.error);
+  const payment = {
+    tx_signature: txSignature,
+    amount: Number(funding.amount),
+  };
   const open = await escrowOpen(deps, holdOf(auth.wallet, stay), false);
   if (open !== true) {
     return open === false
@@ -270,7 +284,7 @@ const confirmBooking = async (
       bookingId,
       ["pending"],
       "confirmed",
-      txSignature,
+      payment,
     );
     return updated
       ? reply(200, { booking: guestView(updated) })
@@ -294,7 +308,7 @@ const confirmBooking = async (
       check_out_date: stay.checkOutDate,
       guest_wallet: auth.wallet,
       status: "confirmed",
-      tx_signature: txSignature,
+      ...payment,
     });
     return reply(200, { booking: guestView(booking) });
   } catch (error) {
@@ -364,6 +378,84 @@ const cancelBooking = async (
     : fail(404, NOT_FOUND);
 };
 
+const NOT_PAID_OUT = "This transaction did not pay out this booking.";
+
+/**
+ * PATCH /api/bookings with status "released": the admin page reports the
+ * owner's payout of a confirmed booking's escrow. Anyone may send it; the
+ * booking is marked released only once the payout transaction is checked on
+ * chain, and sending it again changes nothing.
+ */
+const releaseBooking = async (
+  body: Record<string, unknown>,
+  deps: ServiceDeps,
+): Promise<ServiceResult> => {
+  const { txSignature, guestWallet, apartmentId, checkInDate } = body;
+  if (!isTxSignature(txSignature)) {
+    return fail(400, "A valid txSignature is required to record a payout.");
+  }
+  if (
+    !isWalletAddress(guestWallet) ||
+    !isApartmentId(apartmentId) ||
+    parseDay(checkInDate) === null
+  ) {
+    return fail(
+      400,
+      "A guest wallet, a room and a check-in day are required to record a payout.",
+    );
+  }
+  const day = checkInDate as string;
+
+  const repo = deps.repo();
+  const roomStays = (await repo.forGuest(guestWallet)).filter(
+    (row) => row.apartment_id === apartmentId && row.status !== "cancelled",
+  );
+  const row = roomStays.find((r) => r.check_in_date === day);
+  if (!row) return fail(404, NOT_FOUND);
+  if (row.status === "pending") {
+    return fail(409, "This booking was never confirmed, so it has no payout.");
+  }
+
+  const release = await verifyRelease(
+    deps.chain(),
+    txSignature,
+    { wallet: guestWallet, apartmentId, checkInDate: day },
+    { sleep: deps.sleep },
+  );
+  if (!release.ok) return fail(release.status, release.error);
+  // A payout can only have paid out a booking made before it. A guest holds
+  // one escrow per room at a time, so a payout made after a later booking of
+  // the room checked in paid out that later booking.
+  const madeBefore = (other: BookingRow) =>
+    parseTimestamp(other.created_at) <= release.blockTime * 1000;
+  if (!madeBefore(row)) return fail(409, NOT_PAID_OUT);
+  const laterCheckedIn = roomStays.filter(
+    (other) =>
+      other.check_in_date > day &&
+      rentTimeForDay(other.check_in_date) <= release.blockTime &&
+      madeBefore(other),
+  );
+  const paidOutLater =
+    (
+      await releaseStaleBookings(laterCheckedIn, {
+        repo,
+        chain: deps.chain(),
+        now: deps.now(),
+        openEscrows: deps.openEscrows,
+      })
+    ).length > 0;
+  if (paidOutLater) return fail(409, NOT_PAID_OUT);
+
+  if (row.status === "released") return reply(200, { booking: guestView(row) });
+  const updated = await repo.setStatus(row.id, ["confirmed"], "released");
+  if (updated) return reply(200, { booking: guestView(updated) });
+  // Another report of the same payout may have just recorded it.
+  const current = await repo.byId(row.id);
+  return current?.status === "released"
+    ? reply(200, { booking: guestView(current) })
+    : fail(409, "This booking can no longer be marked paid out.");
+};
+
 /** PATCH /api/bookings */
 export const updateBooking = async (
   input: unknown,
@@ -373,7 +465,8 @@ export const updateBooking = async (
   const status = body.status as BookingStatus | undefined;
   if (status === "confirmed") return confirmBooking(body, deps);
   if (status === "cancelled") return cancelBooking(body, deps);
-  return fail(400, 'status must be "confirmed" or "cancelled".');
+  if (status === "released") return releaseBooking(body, deps);
+  return fail(400, 'status must be "confirmed", "cancelled" or "released".');
 };
 
 /**
@@ -423,6 +516,24 @@ export const checkAvailability = async (
       status: row.status,
     })),
   });
+};
+
+/**
+ * GET /api/bookings/counts (public), for the admin page: `completed` is the
+ * number of paid stays past check-out, paid out or not (as My Bookings
+ * shows them), and `released` the number of stays paid out, whose escrow is
+ * closed. Counts only, no bookings.
+ */
+export const bookingCounts = async (
+  deps: ServiceDeps,
+): Promise<ServiceResult> => {
+  const repo = deps.repo();
+  const today = stayDay(new Date(deps.now()));
+  const [completed, released] = await Promise.all([
+    repo.count(["confirmed", "released"], today),
+    repo.count(["released"]),
+  ]);
+  return reply(200, { completed, released });
 };
 
 /** GET /api/bookings/booked-dates (public). */
