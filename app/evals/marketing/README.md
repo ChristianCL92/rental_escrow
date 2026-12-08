@@ -31,7 +31,10 @@ Every answer is graded by four code checks and one AI judge:
 | judge     | AI judge | Every claim is backed by the listing facts or legitimate notes, and the WhatsApp message is natural Spanish                                                    |
 
 An answer passes overall only when all five pass. The code checks are in
-`lib/marketing/eval-checks.ts`, with unit tests that CI runs (`bun run test:unit`, which also covers the free tests in this folder).
+`lib/marketing/eval-checks.ts`, with unit tests that CI runs today (`bun test lib`).
+The free tests in this folder run with `bun run test:unit` but not yet in CI:
+switching CI's unit-test step to `bun run test:unit` is a follow-up the owner
+makes.
 The judge's rubric is in `judge.ts`; changing it changes every judge score, so
 it needs a new baseline and a new check against the owner's grades.
 

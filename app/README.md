@@ -245,7 +245,7 @@ The marketing copy eval (`evals/marketing/`, paid) is not part of either: see
 run it.
 
 `test:unit` is scoped to `lib` and `evals` on purpose: unscoped, Bun's runner would also
-collect the Playwright specs under `e2e/` and choke on their imports. CI runs `bun run test:unit`. It
+collect the Playwright specs under `e2e/` and choke on their imports. CI runs `bun test lib` today; switching it to `bun run test:unit`, so `evals/` runs too, is a follow-up the owner makes. `test:unit`
 covers the marketing output contract in `lib/marketing/schema.ts` (hashtag
 counting, the Spanish heuristic, fence stripping, channel selection), the generator's retry in `lib/marketing/generate.ts`, the eval's code graders in `lib/marketing/eval-checks.ts`, the eval's judge parsing and scoring in `evals/marketing/`, the
 booking error mapping, escrow wording, payment settling and the phone bar's stay summary in `lib/booking/`, the network

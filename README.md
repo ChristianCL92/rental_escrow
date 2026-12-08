@@ -378,8 +378,10 @@ bun run eval:marketing --trials 3 --label <name>   # paid: 72 answers, about $0.
 
 Paid runs happen on a developer machine with the app's key in
 `app/.env.local`, never inside an agent sandbox and never in CI; they share
-that key's bill and rate limit with the live generator. CI runs only the free
-unit tests of the graders, judge parsing and scoring (`bun run test:unit`).
+that key's bill and rate limit with the live generator. CI runs `bun test lib`
+today, which covers the graders' unit tests; switching that step to
+`bun run test:unit`, so the judge parsing and scoring tests in `app/evals/`
+run too, is a follow-up the owner makes.
 
 The eval found that the prompt placed El Solar in Spain. After fixing it,
 "no Spain" went from 33% to 100% of answers and every check passing from 19%
