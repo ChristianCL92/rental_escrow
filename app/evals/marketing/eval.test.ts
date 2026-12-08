@@ -239,15 +239,30 @@ describe("agreement", () => {
   it("compares owner labels with the judge and skips ungraded rows", () => {
     const result = agreement(
       [
-        { run: "baseline", case: "c1", trial: 1, label: "pass", reason: "" },
+        {
+          run: "baseline",
+          case: "c1",
+          trial: 1,
+          label: "pass",
+          reason: "",
+          note: "",
+        },
         {
           run: "baseline",
           case: "c1",
           trial: 1,
           label: "fail",
           reason: "Spain",
+          note: "",
         },
-        { run: "baseline", case: "c1", trial: 1, label: "", reason: "" },
+        {
+          run: "baseline",
+          case: "c1",
+          trial: 1,
+          label: "",
+          reason: "",
+          note: "",
+        },
       ],
       [baseline],
     );
@@ -257,7 +272,16 @@ describe("agreement", () => {
 
   it("counts a label whose answer is missing as a disagreement", () => {
     const result = agreement(
-      [{ run: "baseline", case: "nope", trial: 1, label: "pass", reason: "" }],
+      [
+        {
+          run: "baseline",
+          case: "nope",
+          trial: 1,
+          label: "pass",
+          reason: "",
+          note: "",
+        },
+      ],
       [baseline],
     );
     expect(result).toMatchObject({ graded: 1, agree: 0 });
@@ -285,6 +309,7 @@ describe("renderReport", () => {
           trial: 1,
           owner: "pass",
           owner_reason: "",
+          note: "",
           judge: "pass",
           judge_reason: "ok",
           agree: true,
@@ -304,6 +329,24 @@ describe("renderReport", () => {
       '"You write short marketing copy for a rural guesthouse in the Colombian Andes."',
     );
     expect(report).not.toContain("\u2014");
+  });
+
+  it("lists each disagreement with its note, and flags under 8 of 10", () => {
+    const base = run({ run: "baseline" });
+    const rows = Array.from({ length: 10 }, (_, index) => ({
+      run: "baseline",
+      case: "c1",
+      trial: 1,
+      label: (index < 7 ? "pass" : "fail") as "pass" | "fail",
+      reason: "",
+      note: index === 9 ? "Rubric gap: queued as a follow-up." : "",
+    }));
+    const report = renderReport(base, null, agreement(rows, [base]));
+    expect(report).toContain("the AI judge agreed on 7.");
+    expect(report).toContain("That is under 8 of 10");
+    expect(report).toContain(
+      "- `c1` trial 1: owner fail, judge pass. Rubric gap: queued as a follow-up.",
+    );
   });
 });
 

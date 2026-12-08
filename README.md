@@ -383,7 +383,8 @@ unit tests of the graders (`bun test lib`).
 
 The eval found that the prompt placed El Solar in Spain. After fixing it,
 "no Spain" went from 33% to 100% of answers and every check passing from 19%
-to 94%. Full figures are in
+to 94%. The AI judge agreed with the owner on 7 of 10 hand-graded answers,
+under the 8 of 10 bar, so its scores are not yet trusted on their own. Full figures are in
 [`app/evals/marketing/report.md`](app/evals/marketing/report.md).
 
 ## Demo

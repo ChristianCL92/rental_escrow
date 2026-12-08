@@ -78,19 +78,34 @@ file, and `report.md` shows the figures before and after it.
 a reason). `report.md` shows how often the AI judge agreed with the owner. If
 it agrees on fewer than 8 of 10, read the judge's scores with care.
 
+So far the owner graded 10 baseline answers and the judge agreed on 7, under
+that bar. The three disagreements, queued as follow-ups and not fixed here:
+
+- `r01-wa-birds`: the case's campaign notes invent a bird watching season
+  starting in March, and the judge accepts claims from the notes (test data
+  to fix).
+- `r01-wa-long`: the rubric does not check that the copy follows the notes'
+  call to action, here "check the dates on the website" (rubric gap).
+- `r02-wa-empty`: the judge failed "sierra" as if the word only meant Spain
+  (too strict).
+
+A correction is recorded in the row's `note`: one owner grade typed by
+mistake was confirmed with the owner.
+
 ## Results so far
 
 See `report.md` for the full scoreboard, failures and cost.
 
-| Check                    | baseline (Spain prompt) | after-fix (Colombian Andes prompt) |
-| ------------------------ | ----------------------- | ---------------------------------- |
-| Place correct (no Spain) | 33% (24/72)             | 100% (71/71)                       |
-| Price "N USDC"           | 96% (69/72)             | 100% (71/71)                       |
-| Listing name             | 90% (65/72)             | 94% (67/71)                        |
-| AI judge                 | 21% (15/72)             | 100% (71/71)                       |
-| Every check passes       | 19% (14/72)             | 94% (67/71)                        |
-| Errors                   | 0                       | 1                                  |
-| Cost                     | $0.41                   | $0.45                              |
+| Check                      | baseline (Spain prompt) | after-fix (Colombian Andes prompt) |
+| -------------------------- | ----------------------- | ---------------------------------- |
+| Place correct (no Spain)   | 33% (24/72)             | 100% (71/71)                       |
+| Price "N USDC"             | 96% (69/72)             | 100% (71/71)                       |
+| Listing name               | 90% (65/72)             | 94% (67/71)                        |
+| AI judge                   | 21% (15/72)             | 100% (71/71)                       |
+| Every check passes         | 19% (14/72)             | 94% (67/71)                        |
+| Errors                     | 0                       | 1                                  |
+| AI judge agrees with owner | 7 of 10                 | -                                  |
+| Cost                       | $0.41                   | $0.45                              |
 
 The after-fix error is a two-channel request with long notes whose retry hit
 the app's 1000 output token cap (`lib/llm.ts`); a real request could fail the

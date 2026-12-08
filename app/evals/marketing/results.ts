@@ -35,6 +35,11 @@ export const labelSchema = z.object({
   trial: z.number().int().positive(),
   label: z.enum(["pass", "fail", ""]),
   reason: z.string().default(""),
+  /**
+   * A reviewer's note on the row: a correction to the label, or what a
+   * disagreement with the judge shows and what follows from it.
+   */
+  note: z.string().default(""),
 });
 export type LabelRow = z.infer<typeof labelSchema>;
 
@@ -365,6 +370,7 @@ export interface AgreementRow {
   trial: number;
   owner: "pass" | "fail";
   owner_reason: string;
+  note: string;
   judge: Grade | "missing";
   judge_reason: string;
   agree: boolean;
@@ -401,6 +407,7 @@ export const agreement = (
       trial: label.trial,
       owner: label.label,
       owner_reason: label.reason,
+      note: label.note,
       judge: judge?.result ?? "missing",
       judge_reason: judge?.why ?? "answer not found in the run",
       agree: judge?.result === label.label,
@@ -640,16 +647,26 @@ export const renderReport = (
     if (calibration.agree < 8 * (calibration.graded / 10)) {
       lines.push(
         "That is under 8 of 10, so the judge's scores should not be trusted on their own yet.",
+        "The rubric was not tuned to raise this figure; what each disagreement shows is a follow-up.",
       );
+    }
+    const disagreements = calibration.rows.filter((row) => !row.agree);
+    if (disagreements.length > 0) {
+      lines.push("", "Disagreements:", "");
+      for (const row of disagreements) {
+        lines.push(
+          `- \`${row.case}\` trial ${row.trial}: owner ${row.owner}, judge ${row.judge}.${row.note === "" ? "" : ` ${oneLine(row.note)}`}`,
+        );
+      }
     }
     lines.push(
       "",
-      "| Case | Trial | Owner | Judge | Agree | Owner's reason | Judge's reason |",
-      "| --- | --- | --- | --- | --- | --- | --- |",
+      "| Case | Trial | Owner | Judge | Agree | Owner's reason | Judge's reason | Note |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
     );
     for (const row of calibration.rows) {
       lines.push(
-        `| ${row.case} | ${row.trial} | ${row.owner} | ${row.judge} | ${row.agree ? "yes" : "no"} | ${oneLine(row.owner_reason)} | ${oneLine(row.judge_reason)} |`,
+        `| ${row.case} | ${row.trial} | ${row.owner} | ${row.judge} | ${row.agree ? "yes" : "no"} | ${oneLine(row.owner_reason)} | ${oneLine(row.judge_reason)} | ${oneLine(row.note)} |`,
       );
     }
     lines.push("");
