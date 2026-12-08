@@ -102,12 +102,41 @@ export interface AnswerRecord {
   raw?: string;
   /** Set when a model call failed for good; such an answer has no grades. */
   error?: string;
+  /** What `error` means for the rates; see errorKind. */
+  error_kind?: ErrorKind;
   grades: Grades | null;
   /** Every code check and the judge passed. */
   pass: boolean;
   calls: CallRecord[];
   throttled: ThrottleEvent[];
 }
+
+/**
+ * "generator": the generator ended without copy, as a real user's request
+ * would (token limit, refusal, empty answer); it counts as a fail overall.
+ * "runner": the eval could not get an answer (network, no key, 429 / 529
+ * retries used up); it is left out of every rate.
+ */
+export type ErrorKind = "generator" | "runner";
+
+/** The lib/llm.ts errors that are the model's own outcome, not a fault. */
+const GENERATOR_FAILURES = [
+  /the model hit the \d+ token limit/,
+  /the model declined to answer/,
+  /the model returned an empty response/,
+];
+
+export const errorKind = (error: string): ErrorKind =>
+  GENERATOR_FAILURES.some((pattern) => pattern.test(error))
+    ? "generator"
+    : "runner";
+
+const kindOf = (answer: AnswerRecord): ErrorKind | null =>
+  answer.error === undefined
+    ? answer.grades === null
+      ? "runner"
+      : null
+    : (answer.error_kind ?? errorKind(answer.error));
 
 export interface Tally {
   pass: number;
@@ -119,9 +148,13 @@ export interface Tally {
 
 export interface Summary {
   answers: number;
+  /** Runner errors: no answer to grade, left out of every rate. */
   errors: number;
+  /** The generator ended without copy; a fail overall, by kind and by case. */
+  generator_errors: number;
+  /** Per check, over the answers that have copy to grade. */
   checks: Record<CheckName, Tally>;
-  /** Answers where every check passed, over answers without an error. */
+  /** Answers where every check passed, over every answer but runner errors. */
   overall: Tally;
   needed_retry: { count: number; rate: number | null };
   by_kind: Record<NoteKind, Tally>;
@@ -224,6 +257,7 @@ export const summarise = (answers: AnswerRecord[]): Summary => {
   };
   const latencies: number[] = [];
   let errors = 0;
+  let generatorErrors = 0;
   let retried = 0;
   let throttleEvents = 0;
   let waitedMs = 0;
@@ -239,7 +273,8 @@ export const summarise = (answers: AnswerRecord[]): Summary => {
     throttleEvents += answer.throttled.length;
     waitedMs += answer.throttled.reduce((sum, event) => sum + event.wait_ms, 0);
 
-    if (answer.error !== undefined || answer.grades === null) {
+    const failure = kindOf(answer);
+    if (failure === "runner") {
       errors++;
       count(byCase[answer.case], "n/a");
       count(byKind[answer.kind], "n/a");
@@ -247,6 +282,14 @@ export const summarise = (answers: AnswerRecord[]): Summary => {
     }
 
     if (answer.retried) retried++;
+    if (failure === "generator" || answer.grades === null) {
+      generatorErrors++;
+      count(overall, "fail");
+      count(byKind[answer.kind], "fail");
+      count(byCase[answer.case], "fail");
+      continue;
+    }
+
     const generationMs = answer.calls
       .filter((call) => call.role !== "judge")
       .reduce((sum, call) => sum + call.ms, 0);
@@ -269,6 +312,7 @@ export const summarise = (answers: AnswerRecord[]): Summary => {
   return {
     answers: answers.length,
     errors,
+    generator_errors: generatorErrors,
     checks: Object.fromEntries(
       CHECKS.map((name) => [name, finish(checks[name])]),
     ) as Record<CheckName, Tally>,
@@ -310,6 +354,15 @@ export const rescoreRun = (
   meta: Omit<Rescore, "before">,
 ): RunResults => {
   const answers = run.answers.map((answer): AnswerRecord => {
+    if (answer.error !== undefined) {
+      // Older runs did not classify errors or mark a retry that threw.
+      return {
+        ...answer,
+        error_kind: answer.error_kind ?? errorKind(answer.error),
+        retried:
+          answer.retried || answer.calls.some((call) => call.role === "retry"),
+      };
+    }
     if (answer.grades === null || answer.output === null) return answer;
     const evalCase = cases.find((candidate) => candidate.id === answer.case);
     const property = evalCase && getPropertyById(evalCase.propertyId);
@@ -339,6 +392,12 @@ export const rescoreRun = (
     ],
   };
 };
+
+/** The latest run of all the cases, which report.md is written for. */
+export const latestFullRun = (runs: RunResults[]): RunResults | null =>
+  runs
+    .filter((run) => run.limit === null)
+    .sort((a, b) => b.started_at.localeCompare(a.started_at))[0] ?? null;
 
 /**
  * Two runs can share a scoreboard column when they ran the same cases the
@@ -551,7 +610,9 @@ export const renderReport = (
 
   lines.push("## Scoreboard", "");
   lines.push(
-    "Pass rates over answers that were graded; a check that does not apply to an answer is left out of its rate.",
+    "Each check's rate is over the answers that have copy to grade; a check that does not apply to an answer is left out of its rate.",
+    "An answer where the generator gave no copy (token limit, refusal, empty answer), as a real request would, counts as a fail in Every check passes and by kind of notes.",
+    "Runner errors (network, 429 / 529 retries used up) are left out of every rate.",
     "",
   );
   lines.push(
@@ -565,7 +626,8 @@ export const renderReport = (
   }
   lines.push(
     `| Needed the retry | code | ${runs.map(retryCell).join(" | ")} |`,
-    `| Errors (no answer) | runner | ${runs.map((r) => String(r.summary.errors)).join(" | ")} |`,
+    `| No copy: generator error, a fail overall | generator | ${runs.map((r) => String(r.summary.generator_errors ?? 0)).join(" | ")} |`,
+    `| Runner errors, left out of every rate | runner | ${runs.map((r) => String(r.summary.errors)).join(" | ")} |`,
   );
   if (calibration && calibration.graded > 0) {
     // The owner labels answers of one run; the other column shows a dash.
@@ -617,8 +679,10 @@ export const renderReport = (
     lines.push("| Case | Trial | Failed | Why |", "| --- | --- | --- | --- |");
     for (const answer of failures) {
       if (answer.error !== undefined || answer.grades === null) {
+        const label =
+          kindOf(answer) === "generator" ? "no copy" : "runner error";
         lines.push(
-          `| ${answer.case} | ${answer.trial} | error | ${oneLine(answer.error ?? "no grades")} |`,
+          `| ${answer.case} | ${answer.trial} | ${label} | ${oneLine(answer.error ?? "no grades")} |`,
         );
         continue;
       }

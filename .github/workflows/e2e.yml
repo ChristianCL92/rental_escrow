@@ -30,7 +30,7 @@ jobs:
         run: bun install
 
       - name: Run unit tests
-        run: bun test lib
+        run: bun run test:unit # lib/ and evals/; the paid eval never runs in CI
         
       - name: Install Playwright browsers
         run: bunx playwright install --with-deps chromium

@@ -44,6 +44,7 @@ import {
   writeRun,
 } from "./files";
 import {
+  errorKind,
   PRICE_TABLE,
   summarise,
   type AnswerRecord,
@@ -254,7 +255,10 @@ const runAnswer = async (
       },
     );
   } catch (error) {
+    // A retry that threw still ran: the first answer was rejected.
+    record.retried = generationCalls > 1;
     record.error = describeError(error);
+    record.error_kind = errorKind(record.error);
     return record;
   }
 
@@ -355,7 +359,7 @@ const main = async () => {
       const answer = await runAnswer(evalCase, index + 1);
       done++;
       const verdict = answer.error
-        ? `error (${answer.error})`
+        ? `${answer.error_kind === "generator" ? "no copy" : "error"} (${answer.error})`
         : answer.pass
           ? "pass"
           : `fail (${
@@ -418,7 +422,7 @@ const main = async () => {
     `  ${"overall".padEnd(10)} ${pct(s.overall.rate)} (${s.overall.pass}/${s.overall.pass + s.overall.fail})`,
   );
   console.log(
-    `  retried    ${s.needed_retry.count}, errors ${s.errors}, throttled ${s.throttling.events}`,
+    `  retried    ${s.needed_retry.count}, no copy ${s.generator_errors}, errors ${s.errors}, throttled ${s.throttling.events}`,
   );
   console.log(`  cost       $${s.cost_usd.total.toFixed(2)} at list prices`);
   console.log(`\nWrote ${resultsFile}\nWrote ${reportFile}`);

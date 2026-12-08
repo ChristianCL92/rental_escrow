@@ -3,6 +3,8 @@ import { getPropertyById } from "../../lib/properties";
 import { buildJudgePrompt, judgeCopy, readJudgeAnswer } from "./judge";
 import {
   agreement,
+  errorKind,
+  latestFullRun,
   previousComparable,
   renderReport,
   rescoreRun,
@@ -415,5 +417,156 @@ describe("rescoreRun", () => {
     expect(report).toContain(
       "with the checks at `fff0001`, with no new model calls and the AI judge verdicts unchanged: nothing new for this answer.\n  - No figure changed.",
     );
+  });
+});
+
+describe("errorKind", () => {
+  it("treats the model's own failures as generator outcomes", () => {
+    for (const error of [
+      "LlmError: the model hit the 1000 token limit",
+      "LlmError: the model declined to answer this prompt",
+      "LlmError: the model returned an empty response",
+    ]) {
+      expect(errorKind(error)).toBe("generator");
+    }
+  });
+
+  it("treats network, key and provider status failures as runner errors", () => {
+    for (const error of [
+      "LlmError 529: model provider returned 529",
+      "LlmError: could not reach the model provider: timeout",
+      "LlmError: ANTHROPIC_API_KEY is not configured",
+      "TypeError: boom",
+    ]) {
+      expect(errorKind(error)).toBe("runner");
+    }
+  });
+});
+
+describe("generator errors", () => {
+  const noCopy = answer({
+    trial: 2,
+    grades: null,
+    pass: false,
+    output: null,
+    retried: true,
+    error: "LlmError: the model hit the 1000 token limit",
+    error_kind: "generator",
+  });
+  const down = answer({
+    trial: 3,
+    grades: null,
+    pass: false,
+    output: null,
+    error: "LlmError: could not reach the model provider: timeout",
+    error_kind: "runner",
+  });
+  const summary = summarise([answer(), noCopy, down]);
+
+  it("count as a fail overall but are left out of each check", () => {
+    expect(summary.overall).toEqual({ pass: 1, fail: 1, na: 0, rate: 0.5 });
+    expect(summary.by_kind.empty).toEqual({
+      pass: 1,
+      fail: 1,
+      na: 1,
+      rate: 0.5,
+    });
+    expect(summary.checks.place).toEqual({
+      pass: 1,
+      fail: 0,
+      na: 0,
+      rate: 1,
+    });
+    expect(summary.generator_errors).toBe(1);
+    expect(summary.errors).toBe(1);
+    expect(summary.needed_retry).toEqual({ count: 1, rate: 0.5 });
+  });
+
+  it("show in the scoreboard and the failures table", () => {
+    const report = renderReport(
+      run({ answers: [answer(), noCopy, down], summary }),
+      null,
+      null,
+    );
+    expect(report).toContain(
+      "| No copy: generator error, a fail overall | generator | 1 |",
+    );
+    expect(report).toContain(
+      "| Runner errors, left out of every rate | runner | 1 |",
+    );
+    expect(report).toContain("| c1 | 2 | no copy | LlmError: the model hit");
+    expect(report).toContain("| c1 | 3 | runner error | LlmError: could not");
+  });
+
+  it("are classified when an older run is re-graded", () => {
+    const older = answer({
+      grades: null,
+      pass: false,
+      output: null,
+      retried: false,
+      error: "LlmError: the model hit the 1000 token limit",
+      calls: [
+        { role: "generate", input_tokens: 1, output_tokens: 1, ms: 1 },
+        { role: "retry", input_tokens: 1, output_tokens: 1000, ms: 1 },
+      ],
+    });
+    const rescored = rescoreRun(
+      run({ answers: [older], summary: summarise([older]) }),
+      [],
+      { at: "2026-12-08T12:00:00.000Z", checks_commit: "f", note: "n" },
+    );
+    expect(rescored.answers[0]).toMatchObject({
+      error_kind: "generator",
+      retried: true,
+    });
+    expect(rescored.summary.overall).toMatchObject({ pass: 0, fail: 1 });
+  });
+});
+
+describe("re-grading the baseline after an after-fix run exists", () => {
+  const cases = [
+    {
+      id: "c1",
+      propertyId: "room-001",
+      channels: ["instagram" as const],
+      kind: "empty" as const,
+      notes: "",
+    },
+  ];
+  const baseline = run({
+    run: "baseline",
+    label: "baseline",
+    started_at: "2026-12-08T09:00:00.000Z",
+  });
+  const after = run({
+    run: "after-fix",
+    label: "after-fix",
+    prompt_commit: "def5678",
+    started_at: "2026-12-08T10:00:00.000Z",
+  });
+
+  it("keeps the report on the latest full run, next to the baseline", () => {
+    const rescored = rescoreRun(baseline, cases, {
+      at: "2026-12-08T12:00:00.000Z",
+      checks_commit: "fff0000",
+      note: "n",
+    });
+    const runs = [rescored, after];
+    const latest = latestFullRun(runs)!;
+    expect(latest.run).toBe("after-fix");
+    const report = renderReport(latest, previousComparable(latest, runs), null);
+    expect(report).toContain(
+      "| Check | Grader | baseline (`abc1234`) | after-fix (`def5678`) |",
+    );
+  });
+
+  it("ignores limited runs when picking the latest", () => {
+    const smoke = run({
+      run: "smoke",
+      started_at: "2026-12-08T11:00:00.000Z",
+      limit: 2,
+    });
+    expect(latestFullRun([baseline, after, smoke])?.run).toBe("after-fix");
+    expect(latestFullRun([smoke])).toBeNull();
   });
 });

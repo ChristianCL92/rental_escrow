@@ -8,8 +8,8 @@ import type { Property } from "@/app/types/property";
 
 /**
  * The code graders of the marketing eval (evals/marketing/). Plain rules with
- * the same answer every time and no API calls, so `bun test lib` covers them
- * in CI. Meaning (invented amenities, natural Spanish) is left to the AI judge
+ * the same answer every time and no API calls, so CI covers them with
+ * `bun run test:unit`. Meaning (invented amenities, natural Spanish) is left to the AI judge
  * in evals/marketing/judge.ts.
  */
 

@@ -6,6 +6,7 @@
  *   bun run eval:marketing:report --run <id>   # a given results/<id>.json
  */
 import { loadRuns, writeReport } from "./files";
+import { latestFullRun } from "./results";
 
 const main = () => {
   const args = process.argv.slice(2);
@@ -15,9 +16,7 @@ const main = () => {
     run = runs.find((candidate) => candidate.run === args[1]);
     if (!run) throw new Error(`no results/${args[1]}.json`);
   } else if (args.length === 0) {
-    run = runs
-      .filter((candidate) => candidate.limit === null)
-      .sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
+    run = latestFullRun(runs);
     if (!run) throw new Error("no full run in results/ yet");
   } else {
     throw new Error("usage: bun run eval:marketing:report [--run <id>]");

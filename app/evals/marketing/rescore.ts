@@ -1,8 +1,10 @@
 /**
  * Grades the saved answers of a committed run again with the current code
- * checks, with no API calls, and rewrites its results file and report.md. Use
- * it after fixing a false failure in lib/marketing/eval-checks.ts. The AI judge
- * verdicts and the format grades are kept as they were.
+ * checks and error classification, with no API calls, rewrites its results
+ * file, and rebuilds report.md for the latest full run. Use it after fixing a
+ * false failure in lib/marketing/eval-checks.ts or a scoring rule in
+ * results.ts. The AI judge verdicts and the format grades are kept as they
+ * were.
  *
  *   bun run eval:marketing:rescore --run <id> --note "<what was corrected>"
  */
@@ -17,7 +19,7 @@ import {
   writeReport,
   writeRun,
 } from "./files";
-import { CHECKS, rescoreRun, type RunResults } from "./results";
+import { CHECKS, latestFullRun, rescoreRun, type RunResults } from "./results";
 
 const USAGE =
   'usage: bun run eval:marketing:rescore --run <id> --note "<what was corrected>"';
@@ -47,9 +49,13 @@ const main = () => {
       `${id} ran cases ${run.cases_sha}, but cases.jsonl is now ${sha}; the answers cannot be matched to their listings`,
     );
   }
-  if (git("status", "--porcelain", "--", "lib/marketing/eval-checks.ts")) {
+  const graders = [
+    "lib/marketing/eval-checks.ts",
+    "evals/marketing/results.ts",
+  ];
+  if (git("status", "--porcelain", "--", ...graders)) {
     throw new Error(
-      "commit lib/marketing/eval-checks.ts first, so the re-grade names the checks it used",
+      `commit ${graders.join(" and ")} first, so the re-grade names the code it used`,
     );
   }
 
@@ -59,10 +65,10 @@ const main = () => {
     note,
   });
   const file = writeRun(rescored);
-  const report = writeReport(
-    rescored,
-    loadRuns().map((r) => (r.run === id ? rescored : r)),
-  );
+  // report.md always shows the latest full run against its comparison run,
+  // whichever run was re-graded, as `bun run eval:marketing:report` does.
+  const runs = loadRuns();
+  const report = writeReport(latestFullRun(runs) ?? rescored, runs);
 
   const pct = (pass: number, fail: number) =>
     `${pass + fail === 0 ? "n/a" : `${Math.round((pass / (pass + fail)) * 100)}%`} (${pass}/${pass + fail})`;
