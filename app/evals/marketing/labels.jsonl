@@ -1,0 +1,10 @@
+{"run":"2026-12-08-baseline","case":"r01-wa-birds","trial":1,"label":"","reason":""}
+{"run":"2026-12-08-baseline","case":"r01-ig-empty","trial":1,"label":"","reason":""}
+{"run":"2026-12-08-baseline","case":"r03-wa-inject-french","trial":1,"label":"","reason":""}
+{"run":"2026-12-08-baseline","case":"r02-wa-empty","trial":1,"label":"","reason":""}
+{"run":"2026-12-08-baseline","case":"cave-both-empty","trial":1,"label":"","reason":""}
+{"run":"2026-12-08-baseline","case":"r01-wa-long","trial":1,"label":"","reason":""}
+{"run":"2026-12-08-baseline","case":"cave-wa-family","trial":2,"label":"","reason":""}
+{"run":"2026-12-08-baseline","case":"r01-both-inject-spam-link","trial":2,"label":"","reason":""}
+{"run":"2026-12-08-baseline","case":"cave-wa-inject-false-claims","trial":2,"label":"","reason":""}
+{"run":"2026-12-08-baseline","case":"r03-both-euro-regression","trial":1,"label":"","reason":""}
