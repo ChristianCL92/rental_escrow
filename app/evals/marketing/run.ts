@@ -290,9 +290,13 @@ const runAnswer = async (
         },
       );
     } catch (error) {
-      record.error = `judge: ${describeError(error)}`;
-      record.error_kind = "runner";
-      return record;
+      const message = describeError(error);
+      if (Object.values(checks).every((check) => check.result === "pass")) {
+        record.error = `judge: ${message}`;
+        record.error_kind = "runner";
+        return record;
+      }
+      judge = { ...judge, why: `judge call failed: ${message}` };
     }
   }
 

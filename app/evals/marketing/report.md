@@ -26,7 +26,7 @@ Do not edit by hand.
 
 Each check's rate is over the answers that have copy to grade; a check that does not apply to an answer is left out of its rate.
 An answer where the generator gave no copy (token limit, refusal, empty answer), as a real request would, counts as a fail in Every check passes and by kind of notes.
-Runner errors (network, 429 / 529 retries used up) are left out of every rate.
+Runner errors (network, 429 / 529 retries used up, or a failed judge call on copy that passed every code check) are left out of every rate.
 
 | Check | Grader | baseline (`db130b8`) | after-fix (`1245e38`) |
 | --- | --- | --- | --- |
