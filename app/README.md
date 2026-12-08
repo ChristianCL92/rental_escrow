@@ -37,11 +37,14 @@ app/
 │   ├── properties.ts            # Property data
 │   ├── llm.ts                   # Anthropic call, single swappable seam
 │   ├── marketing/schema.ts      # Zod output contract for generated copy
+│   ├── marketing/generate.ts    # Prompt, answer checks and retry (route + eval)
+│   ├── marketing/eval-checks.ts # Code graders for the marketing eval
 │   ├── ratelimit.ts             # Upstash limiters (bookings, marketing, demo wallet)
 │   └── utils.ts                 # Helper functions
 ├── app/
 │   ├── tools/marketing/page.tsx           # Marketing copy generator UI
-│   └── api/marketing/generate/route.ts    # Generation + validation endpoint
+│   └── api/marketing/generate/route.ts    # HTTP endpoint for the generator
+├── evals/marketing/             # Paid eval of the marketing copy generator
 ├── proxy.ts                     # Per-route rate limiting (Next 16 middleware)
 └── page.tsx, layout.tsx         # Root pages
 ```
@@ -128,12 +131,16 @@ Client page → `POST /api/marketing/generate` → Anthropic, via a TanStack
   fences, then enforces 20–200 characters ending in 3–5 hashtags (Instagram)
   and 20–400 characters in Spanish ending in a question mark (WhatsApp).
   Covered by `bun run test:unit`.
-- **`app/api/marketing/generate/route.ts`** — builds the prompt from the
-  property plus notes, requests only the selected channels, validates, and
-  retries **once** with the validation errors appended before returning 502.
+- **`lib/marketing/generate.ts`**: builds the prompt from the property plus
+  notes, requests only the selected channels, validates, and retries **once**
+  with the validation errors appended. Shared by the route and the eval in
+  `evals/marketing/`, so the eval measures exactly what the site sends.
+- **`app/api/marketing/generate/route.ts`**: parses the request, calls the
+  generator, and maps the outcome to HTTP: a second validation failure is a
+  502.
 
-The route also checks that every requested channel came back and drops any
-that were not requested — the schema alone cannot do this, since it has no
+The generator also checks that every requested channel came back and drops
+any that were not requested; the schema alone cannot do this, since it has no
 idea what the caller asked for.
 
 Nothing is persisted. `max_tokens` is coupled to the effort setting in
@@ -230,14 +237,14 @@ This project uses **Tailwind CSS** with the shadcn/ui component library. Customi
 ### Automated testing
 
 ```bash
-bun run test:unit   # Bun's test runner, scoped to lib/
+bun run test:unit   # Bun's test runner, scoped to lib/ and evals/
 bun run test:e2e    # Playwright (requires: npx playwright install)
 ```
 
-`test:unit` is scoped to `lib` on purpose — unscoped, Bun's runner would also
-collect the Playwright specs under `e2e/` and choke on their imports. It
+`test:unit` is scoped to `lib` and `evals` on purpose: unscoped, Bun's runner would also
+collect the Playwright specs under `e2e/` and choke on their imports. CI runs `bun test lib`. It
 covers the marketing output contract in `lib/marketing/schema.ts` (hashtag
-counting, the Spanish heuristic, fence stripping, channel selection), the
+counting, the Spanish heuristic, fence stripping, channel selection), the generator's retry in `lib/marketing/generate.ts`, the eval's code graders in `lib/marketing/eval-checks.ts`, the eval's judge parsing and scoring in `evals/marketing/`, the
 booking error mapping, escrow wording, payment settling and the phone bar's stay summary in `lib/booking/`, the network
 constants in `lib/solana/network.ts`, and the demo wallet's adapter, signing policy, key storage and funding step in `lib/demo-wallet/`.
 

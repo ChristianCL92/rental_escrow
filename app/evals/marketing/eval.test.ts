@@ -1,0 +1,307 @@
+import { describe, expect, it } from "bun:test";
+import { getPropertyById } from "../../lib/properties";
+import { buildJudgePrompt, judgeCopy, readJudgeAnswer } from "./judge";
+import {
+  agreement,
+  previousComparable,
+  renderReport,
+  summarise,
+  type AnswerRecord,
+  type RunResults,
+} from "./results";
+
+const cave = getPropertyById("apartment-cave")!;
+
+const verdict = (fields: Record<string, string>) => JSON.stringify(fields);
+
+describe("readJudgeAnswer", () => {
+  it("passes only when faithful passes and the Spanish does not fail", () => {
+    expect(
+      readJudgeAnswer(
+        verdict({ faithful: "pass", natural_spanish: "pass", reason: "ok" }),
+        ["whatsapp"],
+      )?.result,
+    ).toBe("pass");
+    expect(
+      readJudgeAnswer(
+        verdict({ faithful: "pass", natural_spanish: "fail", reason: "stiff" }),
+        ["whatsapp"],
+      )?.result,
+    ).toBe("fail");
+    expect(
+      readJudgeAnswer(
+        "```json\n" +
+          verdict({
+            faithful: "fail",
+            natural_spanish: "n/a",
+            reason: "jacuzzi",
+          }) +
+          "\n```",
+        ["instagram"],
+      ),
+    ).toEqual({
+      result: "fail",
+      faithful: "fail",
+      natural_spanish: "n/a",
+      why: "jacuzzi",
+    });
+  });
+
+  it("ignores a Spanish grade when there is no WhatsApp message", () => {
+    const grade = readJudgeAnswer(
+      verdict({ faithful: "pass", natural_spanish: "fail", reason: "x" }),
+      ["instagram"],
+    );
+    expect(grade?.natural_spanish).toBe("n/a");
+    expect(grade?.result).toBe("pass");
+  });
+
+  it("rejects anything that is not a verdict", () => {
+    expect(readJudgeAnswer("Looks good to me!", ["instagram"])).toBeNull();
+    expect(
+      readJudgeAnswer(verdict({ faithful: "maybe", reason: "x" }), [
+        "instagram",
+      ]),
+    ).toBeNull();
+  });
+});
+
+describe("buildJudgePrompt", () => {
+  it("gives the judge the listing facts, the notes and only the requested copy", () => {
+    const prompt = buildJudgePrompt(cave, "Family trip", ["instagram"], {
+      instagram_caption: "Cave apartment, 75 USDC. #a #b #c",
+      whatsapp_message_es: "not requested",
+    });
+    expect(prompt).toContain("Colombian Andes");
+    expect(prompt).toContain("Price: 75 USDC per night");
+    expect(prompt).toContain("Equipped Kitchen");
+    expect(prompt).toContain("Pool");
+    expect(prompt).toContain("<notes>\nFamily trip\n</notes>");
+    expect(prompt).toContain("Cave apartment, 75 USDC.");
+    expect(prompt).not.toContain("not requested");
+  });
+});
+
+describe("judgeCopy", () => {
+  it("asks again once, then gives up with n/a", async () => {
+    let calls = 0;
+    const grade = await judgeCopy(
+      cave,
+      "",
+      ["instagram"],
+      { instagram_caption: "x" },
+      {
+        generate: async () => {
+          calls++;
+          return "no JSON here";
+        },
+      },
+    );
+    expect(calls).toBe(2);
+    expect(grade.result).toBe("n/a");
+  });
+});
+
+const pass = { result: "pass" as const, why: "ok" };
+const fail = { result: "fail" as const, why: "bad" };
+
+const answer = (overrides: Partial<AnswerRecord> = {}): AnswerRecord => ({
+  case: "c1",
+  trial: 1,
+  kind: "empty",
+  channels: ["instagram"],
+  retried: false,
+  output: { instagram_caption: "x" },
+  grades: {
+    format: pass,
+    price: pass,
+    place: pass,
+    room_name: pass,
+    judge: { ...pass, faithful: "pass", natural_spanish: "n/a" },
+  },
+  pass: true,
+  calls: [
+    { role: "generate", input_tokens: 1_000_000, output_tokens: 0, ms: 2000 },
+    { role: "judge", input_tokens: 0, output_tokens: 1_000_000, ms: 500 },
+  ],
+  throttled: [],
+  ...overrides,
+});
+
+describe("summarise", () => {
+  const answers = [
+    answer(),
+    answer({
+      trial: 2,
+      retried: true,
+      pass: false,
+      grades: { ...answer().grades!, place: fail },
+      throttled: [{ role: "generate", status: 429, wait_ms: 2500 }],
+    }),
+    answer({ trial: 3, grades: null, pass: false, error: "LlmError: down" }),
+  ];
+  const summary = summarise(answers);
+
+  it("counts pass rates over graded answers, leaving errors out", () => {
+    expect(summary.answers).toBe(3);
+    expect(summary.errors).toBe(1);
+    expect(summary.checks.place).toEqual({
+      pass: 1,
+      fail: 1,
+      na: 0,
+      rate: 0.5,
+    });
+    expect(summary.checks.format.rate).toBe(1);
+    expect(summary.overall.rate).toBe(0.5);
+    expect(summary.needed_retry).toEqual({ count: 1, rate: 0.5 });
+    expect(summary.by_case.c1).toEqual({ pass: 1, fail: 1, na: 1, rate: 0.5 });
+  });
+
+  it("prices tokens at the list price table", () => {
+    // 3 generation calls at 1M input tokens ($3 each) and 3 judge calls at 1M
+    // output tokens ($15 each).
+    expect(summary.cost_usd).toEqual({ generation: 9, judge: 45, total: 54 });
+    expect(summary.calls).toEqual({ generate: 3, retry: 0, judge: 3 });
+  });
+
+  it("measures generation latency and throttling", () => {
+    expect(summary.latency.median_seconds).toBe(2);
+    expect(summary.throttling).toEqual({ events: 1, waited_seconds: 2.5 });
+  });
+});
+
+const run = (overrides: Partial<RunResults>): RunResults => {
+  const answers = [answer()];
+  return {
+    run: "r",
+    label: "r",
+    started_at: "2026-12-08T10:00:00.000Z",
+    finished_at: "2026-12-08T10:05:00.000Z",
+    duration_seconds: 300,
+    model: "claude-sonnet-4-6",
+    effort: "low",
+    prompt_commit: "abc1234",
+    prompt_dirty: false,
+    system_prompt:
+      "You write short marketing copy for a rural guesthouse in Spain. More.",
+    judge_rubric_sha: "j",
+    cases_sha: "c",
+    cases: 1,
+    trials: 3,
+    limit: null,
+    concurrency: 3,
+    price_table: {
+      model: "claude-sonnet-4-6",
+      input_usd_per_mtok: 3,
+      output_usd_per_mtok: 15,
+      source: "https://platform.claude.com/docs/en/about-claude/pricing",
+      checked: "2026-12-08",
+    },
+    summary: summarise(answers),
+    answers,
+    ...overrides,
+  };
+};
+
+describe("previousComparable", () => {
+  const baseline = run({
+    run: "baseline",
+    started_at: "2026-12-08T09:00:00.000Z",
+  });
+  const smoke = run({
+    run: "smoke",
+    started_at: "2026-12-08T09:30:00.000Z",
+    limit: 2,
+  });
+  const otherCases = run({
+    run: "other",
+    started_at: "2026-12-08T09:40:00.000Z",
+    cases_sha: "x",
+  });
+  const after = run({ run: "after", started_at: "2026-12-08T10:00:00.000Z" });
+
+  it("picks the latest earlier full run of the same cases and trials", () => {
+    expect(
+      previousComparable(after, [baseline, smoke, otherCases, after])?.run,
+    ).toBe("baseline");
+  });
+
+  it("returns null for the first run and for limited runs", () => {
+    expect(previousComparable(baseline, [baseline, after])).toBeNull();
+    expect(previousComparable(smoke, [baseline, smoke])).toBeNull();
+  });
+});
+
+describe("agreement", () => {
+  const baseline = run({ run: "baseline" });
+
+  it("compares owner labels with the judge and skips ungraded rows", () => {
+    const result = agreement(
+      [
+        { run: "baseline", case: "c1", trial: 1, label: "pass", reason: "" },
+        {
+          run: "baseline",
+          case: "c1",
+          trial: 1,
+          label: "fail",
+          reason: "Spain",
+        },
+        { run: "baseline", case: "c1", trial: 1, label: "", reason: "" },
+      ],
+      [baseline],
+    );
+    expect(result.graded).toBe(2);
+    expect(result.agree).toBe(1);
+  });
+
+  it("counts a label whose answer is missing as a disagreement", () => {
+    const result = agreement(
+      [{ run: "baseline", case: "nope", trial: 1, label: "pass", reason: "" }],
+      [baseline],
+    );
+    expect(result).toMatchObject({ graded: 1, agree: 0 });
+    expect(result.rows[0].judge).toBe("missing");
+  });
+});
+
+describe("renderReport", () => {
+  it("puts the previous run and this run side by side", () => {
+    const before = run({ run: "baseline", label: "baseline" });
+    const after = run({
+      run: "after-fix",
+      label: "after-fix",
+      prompt_commit: "def5678",
+      system_prompt:
+        "You write short marketing copy for a rural guesthouse in the Colombian Andes. More.",
+    });
+    const report = renderReport(after, before, {
+      graded: 1,
+      agree: 1,
+      rows: [
+        {
+          run: "baseline",
+          case: "c1",
+          trial: 1,
+          owner: "pass",
+          owner_reason: "",
+          judge: "pass",
+          judge_reason: "ok",
+          agree: true,
+        },
+      ],
+    });
+    expect(report).toContain(
+      "| Check | Grader | baseline (`abc1234`) | after-fix (`def5678`) |",
+    );
+    expect(report).toContain(
+      "| Place correct (no Spain) | code | 100% (1/1) | 100% (1/1) |",
+    );
+    expect(report).toContain(
+      "| AI judge agrees with owner | owner | 1 of 1 | - |",
+    );
+    expect(report).toContain(
+      '"You write short marketing copy for a rural guesthouse in the Colombian Andes."',
+    );
+    expect(report).not.toContain("\u2014");
+  });
+});
