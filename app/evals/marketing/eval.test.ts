@@ -5,6 +5,7 @@ import {
   agreement,
   previousComparable,
   renderReport,
+  rescoreRun,
   summarise,
   type AnswerRecord,
   type RunResults,
@@ -303,5 +304,57 @@ describe("renderReport", () => {
       '"You write short marketing copy for a rural guesthouse in the Colombian Andes."',
     );
     expect(report).not.toContain("\u2014");
+  });
+});
+
+describe("rescoreRun", () => {
+  const spanish = answer({
+    channels: ["whatsapp"],
+    output: {
+      whatsapp_message_es:
+        "Hola, la Habitación 01 te espera por 30 USDC la noche. ¿Vienes?",
+    },
+    grades: {
+      ...answer().grades!,
+      room_name: fail,
+      judge: { ...fail, faithful: "fail", natural_spanish: "pass" },
+    },
+    pass: false,
+  });
+  const first = run({ answers: [spanish], summary: summarise([spanish]) });
+  const cases = [
+    {
+      id: "c1",
+      propertyId: "room-001",
+      channels: ["whatsapp" as const],
+      kind: "empty" as const,
+      notes: "",
+    },
+  ];
+  const rescored = rescoreRun(first, cases, {
+    at: "2026-12-08T12:00:00.000Z",
+    checks_commit: "fff0000",
+    note: "the listing name check now accepts the Spanish name.",
+  });
+
+  it("checks the saved copy again and keeps the judge verdict", () => {
+    const grades = rescored.answers[0].grades!;
+    expect(grades.room_name.result).toBe("pass");
+    expect(grades.price.result).toBe("pass");
+    expect(grades.judge.result).toBe("fail");
+    expect(rescored.answers[0].pass).toBe(false);
+    expect(rescored.summary.checks.room_name.rate).toBe(1);
+    expect(rescored.rescored?.[0].before.checks.room_name.rate).toBe(0);
+  });
+
+  it("puts both figures in the report", () => {
+    const report = renderReport(rescored, null, null);
+    expect(report).toContain(
+      "re-graded offline on 2026-12-08 with the checks at `fff0000`",
+    );
+    expect(report).toContain(
+      "  - Listing name present (site or Spanish name): 0% (0/1) as first graded, 100% (1/1) after",
+    );
+    expect(report).not.toContain("Every check passes: ");
   });
 });

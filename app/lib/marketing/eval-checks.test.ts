@@ -196,16 +196,65 @@ describe("checkRoomName", () => {
     ).toBe("pass");
   });
 
-  it("fails a channel without the name, including a translated name", () => {
+  it("passes the Spanish name of a room, with or without the accent", () => {
+    for (const whatsapp of [
+      "La Habitación 02 te espera. ¿Vienes?",
+      "la habitacion 02, con vista a la montaña",
+      "¡HABITACIÓN 02!",
+    ]) {
+      expect(
+        checkRoomName({ whatsapp_message_es: whatsapp }, "Room 02").result,
+      ).toBe("pass");
+    }
+  });
+
+  it("passes the Spanish name of the cave apartment", () => {
+    for (const whatsapp of [
+      "Nuestro apartamento cueva te espera.",
+      "El Apartamento Cueva, fresco en verano.",
+    ]) {
+      expect(
+        checkRoomName({ whatsapp_message_es: whatsapp }, "Cave apartment")
+          .result,
+      ).toBe("pass");
+    }
+  });
+
+  it("fails other names for the cave, and a missing name", () => {
+    for (const text of [
+      "Your cave escape awaits #a #b #c",
+      "Una cueva subterránea solo para ti.",
+      "Un apartamento tranquilo en la montaña.",
+    ]) {
+      expect(
+        checkRoomName({ instagram_caption: text }, "Cave apartment").result,
+      ).toBe("fail");
+    }
+  });
+
+  it("fails another room's number, and a number that only starts the same", () => {
+    expect(
+      checkRoomName({ whatsapp_message_es: "La Habitación 03." }, "Room 02")
+        .result,
+    ).toBe("fail");
+    expect(
+      checkRoomName({ instagram_caption: "Room 021 #a #b #c" }, "Room 02")
+        .result,
+    ).toBe("fail");
+  });
+
+  it("names the channel that lacks the name", () => {
     const check = checkRoomName(
       {
         instagram_caption: IG,
-        whatsapp_message_es: "La Habitación 01 te espera. ¿Vienes?",
+        whatsapp_message_es: "Hola, te esperamos en la montaña. ¿Vienes?",
       },
       "Room 01",
     );
     expect(check.result).toBe("fail");
-    expect(check.why).toBe('"Room 01" missing from whatsapp_message_es');
+    expect(check.why).toBe(
+      '"Room 01" or "Habitación 01" missing from whatsapp_message_es',
+    );
   });
 });
 

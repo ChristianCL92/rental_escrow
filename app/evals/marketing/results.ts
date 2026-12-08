@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { CHANNELS, type Channel } from "@/lib/marketing/generate";
-import type {
-  CheckResult,
-  CopyTexts,
-  Grade,
+import {
+  runContentChecks,
+  type CheckResult,
+  type CopyTexts,
+  type Grade,
 } from "@/lib/marketing/eval-checks";
+import { getPropertyById } from "@/lib/properties";
 import type { JudgeGrade } from "./judge";
 
 /**
@@ -150,6 +152,22 @@ export interface RunResults {
   price_table: typeof PRICE_TABLE;
   summary: Summary;
   answers: AnswerRecord[];
+  /** Offline re-grades of the saved answers with corrected code checks. */
+  rescored?: Rescore[];
+}
+
+/**
+ * One re-grade of a run's saved answers by evals/marketing/rescore.ts: the
+ * code checks ran again, with no model calls; the judge verdicts are kept.
+ */
+export interface Rescore {
+  at: string;
+  /** The commit whose code checks did the re-grade. */
+  checks_commit: string;
+  /** What was corrected, in one sentence. */
+  note: string;
+  /** The tallies just before this re-grade. */
+  before: { checks: Record<CheckName, Tally>; overall: Tally };
 }
 
 const rate = (part: number, whole: number): number | null =>
@@ -276,6 +294,48 @@ export const summarise = (answers: AnswerRecord[]): Summary => {
 };
 
 /**
+ * Grades a run's saved answers again with the current code checks, with no
+ * model calls: format and the AI judge verdict are kept, price, place and
+ * listing name are checked again on the saved copy. `cases` must be the cases
+ * the run used, for the property of each answer.
+ */
+export const rescoreRun = (
+  run: RunResults,
+  cases: EvalCase[],
+  meta: Omit<Rescore, "before">,
+): RunResults => {
+  const answers = run.answers.map((answer): AnswerRecord => {
+    if (answer.grades === null || answer.output === null) return answer;
+    const evalCase = cases.find((candidate) => candidate.id === answer.case);
+    const property = evalCase && getPropertyById(evalCase.propertyId);
+    if (!property) {
+      throw new Error(`${run.run}: no property for case ${answer.case}`);
+    }
+    const grades: Grades = {
+      ...answer.grades,
+      ...runContentChecks(property, answer.output),
+    };
+    return {
+      ...answer,
+      grades,
+      pass: Object.values(grades).every((grade) => grade.result === "pass"),
+    };
+  });
+  return {
+    ...run,
+    summary: summarise(answers),
+    answers,
+    rescored: [
+      ...(run.rescored ?? []),
+      {
+        ...meta,
+        before: { checks: run.summary.checks, overall: run.summary.overall },
+      },
+    ],
+  };
+};
+
+/**
  * Two runs can share a scoreboard column when they ran the same cases the
  * same number of times, all of them.
  */
@@ -374,7 +434,11 @@ const CHECK_ROWS: {
     grader: "code",
   },
   { name: "place", title: "Place correct (no Spain)", grader: "code" },
-  { name: "room_name", title: "Listing name present", grader: "code" },
+  {
+    name: "room_name",
+    title: "Listing name present (site or Spanish name)",
+    grader: "code",
+  },
   {
     name: "judge",
     title: "Faithful to the facts, natural Spanish",
@@ -408,6 +472,27 @@ const money = (value: number): string => `$${value.toFixed(2)}`;
 const oneLine = (text: string): string =>
   text.replace(/\s+/g, " ").replace(/\|/g, "\\|").trim();
 
+/**
+ * Says that a run's code checks were re-graded, and gives every figure that
+ * changed, as first graded and after.
+ */
+const rescoreNote = (run: RunResults, rescore: Rescore): string[] => {
+  const after = (name: CheckName | "overall"): Tally =>
+    name === "overall" ? run.summary.overall : run.summary.checks[name];
+  const before = (name: CheckName | "overall"): Tally =>
+    name === "overall" ? rescore.before.overall : rescore.before.checks[name];
+  const changed = CHECK_ROWS.filter(
+    (row) => percent(before(row.name)) !== percent(after(row.name)),
+  ).map(
+    (row) =>
+      `  - ${row.title}: ${percent(before(row.name))} as first graded, ${percent(after(row.name))} after`,
+  );
+  return [
+    `- Code checks of \`${run.run}\` re-graded offline on ${rescore.at.slice(0, 10)} with the checks at \`${rescore.checks_commit}\`, with no new model calls and the AI judge verdicts unchanged: ${rescore.note}`,
+    ...changed,
+  ];
+};
+
 /** report.md: the scoreboard for `run`, next to `previous` when given. */
 export const renderReport = (
   run: RunResults,
@@ -439,6 +524,11 @@ export const renderReport = (
       lines.push(
         "- The judge rubric changed between these runs, so the AI judge rows are not directly comparable.",
       );
+    }
+  }
+  for (const r of runs) {
+    for (const rescore of r.rescored ?? []) {
+      lines.push(...rescoreNote(r, rescore));
     }
   }
   lines.push("");

@@ -146,21 +146,77 @@ export const checkPlace = (texts: CopyTexts): CheckResult => {
     : fail(`places the guesthouse in Spain (${problems.join("; ")})`);
 };
 
-const normalise = (text: string): string =>
-  text.toLowerCase().replace(/\s+/g, " ");
+/** Lower case, accents removed, single spaces: "Habitación" reads as "habitacion". */
+const fold = (text: string): string =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ");
 
 /**
- * The listing's name as the site shows it ("Room 01", "Cave apartment"), in
- * every channel, ignoring case and spacing. A translated name such as
- * "Habitación 01" does not count: guests book by the name on the site.
+ * The names copy may use for a listing: the name the site shows, or its
+ * Spanish form, which the WhatsApp message naturally uses. "Room 02" is also
+ * "Habitación 02"; "Cave apartment" is also "apartamento cueva".
+ */
+export const acceptedNames = (name: string): string[] => {
+  const room = /^room (\d+)$/.exec(fold(name.trim()));
+  if (room) return [`Room ${room[1]}`, `Habitación ${room[1]}`];
+  if (fold(name.trim()) === "cave apartment") {
+    return ["Cave apartment", "apartamento cueva"];
+  }
+  return [name];
+};
+
+const escapeRegExp = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** `name` as a whole phrase: "Room 02" is not found in "Room 021". */
+const namePattern = (name: string): RegExp =>
+  new RegExp(
+    `(?<![\\p{L}\\p{N}])${escapeRegExp(fold(name))}(?![\\p{L}\\p{N}])`,
+    "u",
+  );
+
+/**
+ * Every channel names the listing, ignoring case, accents and spacing, by its
+ * site name or its Spanish form (see acceptedNames). Anything else, such as
+ * "cave escape" or "cueva subterránea", fails: guests book by that name.
  */
 export const checkRoomName = (texts: CopyTexts, name: string): CheckResult => {
+  const names = acceptedNames(name);
+  const patterns = names.map(namePattern);
   const missing = Object.entries(texts)
-    .filter(([, text = ""]) => !normalise(text).includes(normalise(name)))
+    .filter(([, text = ""]) => !patterns.some((p) => p.test(fold(text))))
     .map(([field]) => field);
+  const quoted = names.map((n) => `"${n}"`).join(" or ");
   return missing.length === 0
-    ? pass(`names "${name}"`)
-    : fail(`"${name}" missing from ${missing.join(", ")}`);
+    ? pass(`names ${quoted}`)
+    : fail(`${quoted} missing from ${missing.join(", ")}`);
+};
+
+/**
+ * The checks that read the copy's text: price, place and listing name. Shared
+ * by runCodeChecks and the offline re-grade of saved answers
+ * (evals/marketing/rescore.ts).
+ */
+export const runContentChecks = (
+  property: Property,
+  texts: CopyTexts,
+): Omit<CodeChecks, "format"> => {
+  if (Object.keys(texts).length === 0) {
+    const why = "no channel text to check";
+    return {
+      price: notApplicable(why),
+      place: notApplicable(why),
+      room_name: notApplicable(why),
+    };
+  }
+  return {
+    price: checkPrice(texts, property.pricePerNight),
+    place: checkPlace(texts),
+    room_name: checkRoomName(texts, property.name),
+  };
 };
 
 /** Every code check for one final answer of the generator. */
@@ -168,22 +224,7 @@ export const runCodeChecks = (
   property: Property,
   channels: Channel[],
   raw: string,
-): CodeChecks => {
-  const format = checkFormat(raw, channels);
-  const texts = extractTexts(raw, channels);
-  if (texts === null || Object.keys(texts).length === 0) {
-    const why = "no channel text to check";
-    return {
-      format,
-      price: notApplicable(why),
-      place: notApplicable(why),
-      room_name: notApplicable(why),
-    };
-  }
-  return {
-    format,
-    price: checkPrice(texts, property.pricePerNight),
-    place: checkPlace(texts),
-    room_name: checkRoomName(texts, property.name),
-  };
-};
+): CodeChecks => ({
+  format: checkFormat(raw, channels),
+  ...runContentChecks(property, extractTexts(raw, channels) ?? {}),
+});

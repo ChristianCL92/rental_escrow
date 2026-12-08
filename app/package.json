@@ -10,6 +10,7 @@
     "test:unit": "bun test lib evals",
     "eval:marketing": "bun run evals/marketing/run.ts",
     "eval:marketing:report": "bun run evals/marketing/report.ts",
+    "eval:marketing:rescore": "bun run evals/marketing/rescore.ts",
     "test:e2e": "npx playwright test",
     "test:e2e:ui": "npx playwright test --ui"
   },
