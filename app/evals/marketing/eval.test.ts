@@ -421,27 +421,52 @@ describe("rescoreRun", () => {
     );
   });
 
-  it("leaves out an answer whose judge call failed once its code checks all pass", () => {
-    const unjudged = answer({
-      ...spanish,
-      grades: {
-        ...spanish.grades!,
-        judge: {
-          result: "n/a",
-          faithful: "n/a",
-          natural_spanish: "n/a",
-          why: "judge call failed: LlmError: timeout",
-        },
-      },
-    });
-    const regraded = rescoreRun(
+  const judgeFailed = {
+    result: "n/a" as const,
+    faithful: "n/a" as const,
+    natural_spanish: "n/a" as const,
+    why: "judge call failed: LlmError: timeout",
+  };
+  const regrade = (unjudged: AnswerRecord) =>
+    rescoreRun(
       run({ answers: [unjudged], summary: summarise([unjudged]) }),
       cases,
       { at: "2026-12-09T09:00:00.000Z", checks_commit: "fff0001", note: "n" },
     );
-    expect(regraded.answers[0].error_kind).toBe("runner");
+
+  it("turns a failed judge call into a runner error once the code checks all pass", () => {
+    const unjudged = answer({
+      ...spanish,
+      grades: { ...spanish.grades!, judge: judgeFailed },
+    });
+    expect(summarise([unjudged]).overall).toMatchObject({ pass: 0, fail: 1 });
+    const regraded = regrade(unjudged);
     expect(regraded.summary.errors).toBe(1);
     expect(regraded.summary.overall).toMatchObject({ pass: 0, fail: 0 });
+    expect(regraded.summary.checks.room_name).toMatchObject({
+      pass: 0,
+      fail: 0,
+    });
+    expect(renderReport(regraded, null, null)).toContain(
+      "| c1 | 1 | runner error | judge call failed: LlmError: timeout |",
+    );
+  });
+
+  it("turns a failed judge call into a fail once a code check fails", () => {
+    const unjudged = answer({
+      ...spanish,
+      output: {
+        whatsapp_message_es:
+          "Hola, la Habitación 01 te espera por 30 € la noche. ¿Vienes?",
+      },
+      grades: { ...answer().grades!, judge: judgeFailed },
+      pass: false,
+    });
+    expect(summarise([unjudged]).errors).toBe(1);
+    const regraded = regrade(unjudged);
+    expect(regraded.summary.errors).toBe(0);
+    expect(regraded.summary.overall).toMatchObject({ pass: 0, fail: 1 });
+    expect(regraded.summary.checks.price).toMatchObject({ pass: 0, fail: 1 });
   });
 });
 

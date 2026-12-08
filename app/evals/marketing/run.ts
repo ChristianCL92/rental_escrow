@@ -44,7 +44,6 @@ import {
   writeRun,
 } from "./files";
 import {
-  codeChecksPass,
   errorKind,
   latestFullRun,
   PRICE_TABLE,
@@ -291,13 +290,7 @@ const runAnswer = async (
         },
       );
     } catch (error) {
-      const why = `judge call failed: ${describeError(error)}`;
-      if (codeChecksPass(checks)) {
-        record.error = why;
-        record.error_kind = "runner";
-        return record;
-      }
-      judge = { ...judge, why };
+      judge = { ...judge, why: `judge call failed: ${describeError(error)}` };
     }
   }
 
@@ -366,14 +359,16 @@ const main = async () => {
     Array.from({ length: options.trials }, (_, index) => async () => {
       const answer = await runAnswer(evalCase, index + 1);
       done++;
+      const failed = Object.entries(answer.grades ?? {})
+        .filter(([, grade]) => grade.result === "fail")
+        .map(([name]) => name);
       const verdict = answer.error
         ? `${answer.error_kind === "generator" ? "no copy" : "error"} (${answer.error})`
         : answer.pass
           ? "pass"
-          : `fail (${Object.entries(answer.grades ?? {})
-              .filter(([, grade]) => grade.result === "fail")
-              .map(([name]) => name)
-              .join(", ")})`;
+          : failed.length > 0
+            ? `fail (${failed.join(", ")})`
+            : `error (${answer.grades?.judge.why})`;
       process.stderr.write(
         `[${done}/${total}] ${answer.case} #${answer.trial} ${verdict}\n`,
       );

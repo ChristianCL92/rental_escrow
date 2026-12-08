@@ -133,18 +133,19 @@ export const errorKind = (error: string): ErrorKind =>
     : "runner";
 
 /**
- * Every code check passed, so a failed judge call is the only reason the
- * answer has no verdict: a runner error, not a fail.
+ * The judge has no verdict although every code check passed: its call failed,
+ * so the answer is a runner error. A failed code check makes it a fail.
  */
-export const codeChecksPass = (checks: Omit<Grades, "judge">): boolean =>
-  CHECKS.every((name) => name === "judge" || checks[name].result === "pass");
+const judgeCallFailed = (grades: Grades): boolean =>
+  grades.judge.result === "n/a" &&
+  CHECKS.every((name) => name === "judge" || grades[name].result === "pass");
 
 const kindOf = (answer: AnswerRecord): ErrorKind | null =>
-  answer.error === undefined
-    ? answer.grades === null
+  answer.error !== undefined
+    ? (answer.error_kind ?? errorKind(answer.error))
+    : answer.grades === null || judgeCallFailed(answer.grades)
       ? "runner"
-      : null
-    : (answer.error_kind ?? errorKind(answer.error));
+      : null;
 
 export interface Tally {
   pass: number;
@@ -156,7 +157,7 @@ export interface Tally {
 
 export interface Summary {
   answers: number;
-  /** Runner errors: no answer to grade, left out of every rate. */
+  /** Runner errors: no answer or no judge verdict, left out of every rate. */
   errors: number;
   /** The generator ended without copy; a fail overall, by kind and by case. */
   generator_errors: number;
@@ -381,15 +382,6 @@ export const rescoreRun = (
       ...answer.grades,
       ...runContentChecks(property, answer.output),
     };
-    if (grades.judge.result === "n/a" && codeChecksPass(grades)) {
-      return {
-        ...answer,
-        grades: null,
-        pass: false,
-        error: grades.judge.why,
-        error_kind: "runner",
-      };
-    }
     return {
       ...answer,
       grades,
@@ -695,11 +687,11 @@ export const renderReport = (
   } else {
     lines.push("| Case | Trial | Failed | Why |", "| --- | --- | --- | --- |");
     for (const answer of failures) {
-      if (answer.error !== undefined || answer.grades === null) {
-        const label =
-          kindOf(answer) === "generator" ? "no copy" : "runner error";
+      const failure = kindOf(answer);
+      if (failure !== null || answer.grades === null) {
+        const label = failure === "generator" ? "no copy" : "runner error";
         lines.push(
-          `| ${answer.case} | ${answer.trial} | ${label} | ${oneLine(answer.error ?? "no grades")} |`,
+          `| ${answer.case} | ${answer.trial} | ${label} | ${oneLine(answer.error ?? answer.grades?.judge.why ?? "no grades")} |`,
         );
         continue;
       }
