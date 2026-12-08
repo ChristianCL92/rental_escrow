@@ -114,8 +114,9 @@ export interface AnswerRecord {
 /**
  * "generator": the generator ended without copy, as a real user's request
  * would (token limit, refusal, empty answer); it counts as a fail overall.
- * "runner": the eval could not get an answer (network, no key, 429 / 529
- * retries used up); it is left out of every rate.
+ * "runner": the eval could not get an answer or its judge verdict (network,
+ * no key, 429 / 529 retries used up, any failed judge call); it is left out of
+ * every rate.
  */
 export type ErrorKind = "generator" | "runner";
 
@@ -691,13 +692,8 @@ export const renderReport = (
         (name) =>
           grades[name].result !== "pass" && grades[name].result !== "n/a",
       );
-      const judgeMissing = grades.judge.result === "n/a";
-      const names =
-        judgeMissing && !failed.includes("format")
-          ? [...failed, "judge"]
-          : failed;
       lines.push(
-        `| ${answer.case} | ${answer.trial} | ${names.join(", ")} | ${oneLine(names.map((name) => grades[name as CheckName].why).join("; "))} |`,
+        `| ${answer.case} | ${answer.trial} | ${failed.join(", ")} | ${oneLine(failed.map((name) => grades[name].why).join("; "))} |`,
       );
     }
     lines.push("");

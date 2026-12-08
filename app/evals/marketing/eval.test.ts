@@ -86,9 +86,9 @@ describe("buildJudgePrompt", () => {
 });
 
 describe("judgeCopy", () => {
-  it("asks again once, then gives up with n/a", async () => {
+  it("asks again once, then gives up with an error", async () => {
     let calls = 0;
-    const grade = await judgeCopy(
+    const grading = judgeCopy(
       cave,
       "",
       ["instagram"],
@@ -100,8 +100,10 @@ describe("judgeCopy", () => {
         },
       },
     );
+    await expect(grading).rejects.toThrow(
+      "the judge did not return a valid verdict twice",
+    );
     expect(calls).toBe(2);
-    expect(grade.result).toBe("n/a");
   });
 });
 

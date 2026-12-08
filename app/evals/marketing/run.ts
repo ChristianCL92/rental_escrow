@@ -45,6 +45,7 @@ import {
 } from "./files";
 import {
   errorKind,
+  latestFullRun,
   PRICE_TABLE,
   summarise,
   type AnswerRecord,
@@ -289,7 +290,9 @@ const runAnswer = async (
         },
       );
     } catch (error) {
-      judge = { ...judge, why: `judge call failed: ${describeError(error)}` };
+      record.error = `judge: ${describeError(error)}`;
+      record.error_kind = "runner";
+      return record;
     }
   }
 
@@ -362,12 +365,10 @@ const main = async () => {
         ? `${answer.error_kind === "generator" ? "no copy" : "error"} (${answer.error})`
         : answer.pass
           ? "pass"
-          : `fail (${
-              Object.entries(answer.grades ?? {})
-                .filter(([, grade]) => grade.result === "fail")
-                .map(([name]) => name)
-                .join(", ") || "judge n/a"
-            })`;
+          : `fail (${Object.entries(answer.grades ?? {})
+              .filter(([, grade]) => grade.result === "fail")
+              .map(([name]) => name)
+              .join(", ")})`;
       process.stderr.write(
         `[${done}/${total}] ${answer.case} #${answer.trial} ${verdict}\n`,
       );
@@ -403,9 +404,10 @@ const main = async () => {
   };
 
   const resultsFile = writeRun(results, resultsDir);
+  const runs = loadRuns(resultsDir);
   const reportFile = writeReport(
-    results,
-    loadRuns(resultsDir),
+    latestFullRun(runs) ?? results,
+    runs,
     options.out ? join(options.out, "report.md") : undefined,
   );
 

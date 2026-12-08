@@ -124,7 +124,7 @@ export interface JudgeOptions {
 
 /**
  * Grades one answer. Asks once more if the verdict is not valid JSON; after
- * that the grade is "n/a" with the reason recorded, rather than a guess.
+ * that it throws, rather than guess a grade.
  */
 export const judgeCopy = async (
   property: Property,
@@ -141,10 +141,5 @@ export const judgeCopy = async (
     );
     if (verdict) return verdict;
   }
-  return {
-    result: "n/a",
-    faithful: "n/a",
-    natural_spanish: "n/a",
-    why: "the judge did not return a valid verdict twice",
-  };
+  throw new Error("the judge did not return a valid verdict twice");
 };
