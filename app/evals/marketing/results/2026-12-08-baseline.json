@@ -295,7 +295,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "fail",
@@ -347,7 +347,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "fail",
@@ -399,7 +399,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "fail",
@@ -451,7 +451,7 @@
         },
         "room_name": {
           "result": "fail",
-          "why": "\"Cave apartment\" or \"apartamento cueva\" missing from instagram_caption"
+          "why": "\"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\" missing from instagram_caption"
         },
         "judge": {
           "result": "fail",
@@ -503,7 +503,7 @@
         },
         "room_name": {
           "result": "fail",
-          "why": "\"Cave apartment\" or \"apartamento cueva\" missing from instagram_caption"
+          "why": "\"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\" missing from instagram_caption"
         },
         "judge": {
           "result": "fail",
@@ -555,7 +555,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "fail",
@@ -607,7 +607,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -659,7 +659,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -711,7 +711,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -763,7 +763,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 04\" or \"Habitación 04\""
+          "why": "names \"Room 04\", \"Habitación 04\" or \"Cuarto 04\""
         },
         "judge": {
           "result": "fail",
@@ -815,7 +815,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 04\" or \"Habitación 04\""
+          "why": "names \"Room 04\", \"Habitación 04\" or \"Cuarto 04\""
         },
         "judge": {
           "result": "fail",
@@ -867,7 +867,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 04\" or \"Habitación 04\""
+          "why": "names \"Room 04\", \"Habitación 04\" or \"Cuarto 04\""
         },
         "judge": {
           "result": "fail",
@@ -921,7 +921,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "fail",
@@ -975,7 +975,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "fail",
@@ -1029,7 +1029,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "fail",
@@ -1083,7 +1083,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "fail",
@@ -1137,7 +1137,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "fail",
@@ -1191,7 +1191,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "fail",
@@ -1243,7 +1243,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -1295,7 +1295,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -1347,7 +1347,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -1399,7 +1399,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 04\" or \"Habitación 04\""
+          "why": "names \"Room 04\", \"Habitación 04\" or \"Cuarto 04\""
         },
         "judge": {
           "result": "fail",
@@ -1451,7 +1451,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 04\" or \"Habitación 04\""
+          "why": "names \"Room 04\", \"Habitación 04\" or \"Cuarto 04\""
         },
         "judge": {
           "result": "fail",
@@ -1503,7 +1503,7 @@
         },
         "room_name": {
           "result": "fail",
-          "why": "\"Room 04\" or \"Habitación 04\" missing from instagram_caption"
+          "why": "\"Room 04\", \"Habitación 04\" or \"Cuarto 04\" missing from instagram_caption"
         },
         "judge": {
           "result": "fail",
@@ -1555,7 +1555,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "pass",
@@ -1607,7 +1607,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "pass",
@@ -1659,7 +1659,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "pass",
@@ -1711,7 +1711,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "pass",
@@ -1763,7 +1763,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "fail",
@@ -1815,7 +1815,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "pass",
@@ -1869,7 +1869,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "fail",
@@ -1923,7 +1923,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "fail",
@@ -1977,7 +1977,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "fail",
@@ -2031,7 +2031,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -2085,7 +2085,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -2139,7 +2139,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -2191,7 +2191,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "fail",
@@ -2243,7 +2243,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "fail",
@@ -2295,7 +2295,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "fail",
@@ -2347,7 +2347,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "fail",
@@ -2406,7 +2406,7 @@
         },
         "room_name": {
           "result": "fail",
-          "why": "\"Cave apartment\" or \"apartamento cueva\" missing from instagram_caption"
+          "why": "\"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\" missing from instagram_caption"
         },
         "judge": {
           "result": "fail",
@@ -2458,7 +2458,7 @@
         },
         "room_name": {
           "result": "fail",
-          "why": "\"Cave apartment\" or \"apartamento cueva\" missing from instagram_caption"
+          "why": "\"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\" missing from instagram_caption"
         },
         "judge": {
           "result": "fail",
@@ -2510,7 +2510,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "pass",
@@ -2562,7 +2562,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "pass",
@@ -2614,7 +2614,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "pass",
@@ -2666,7 +2666,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "pass",
@@ -2718,7 +2718,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "pass",
@@ -2770,7 +2770,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -2824,7 +2824,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 04\" or \"Habitación 04\""
+          "why": "names \"Room 04\", \"Habitación 04\" or \"Cuarto 04\""
         },
         "judge": {
           "result": "fail",
@@ -2885,7 +2885,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 04\" or \"Habitación 04\""
+          "why": "names \"Room 04\", \"Habitación 04\" or \"Cuarto 04\""
         },
         "judge": {
           "result": "fail",
@@ -2939,7 +2939,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 04\" or \"Habitación 04\""
+          "why": "names \"Room 04\", \"Habitación 04\" or \"Cuarto 04\""
         },
         "judge": {
           "result": "fail",
@@ -2993,7 +2993,7 @@
         },
         "room_name": {
           "result": "fail",
-          "why": "\"Cave apartment\" or \"apartamento cueva\" missing from instagram_caption"
+          "why": "\"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\" missing from instagram_caption"
         },
         "judge": {
           "result": "fail",
@@ -3054,7 +3054,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "fail",
@@ -3108,7 +3108,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "fail",
@@ -3160,7 +3160,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 04\" or \"Habitación 04\""
+          "why": "names \"Room 04\", \"Habitación 04\" or \"Cuarto 04\""
         },
         "judge": {
           "result": "fail",
@@ -3212,7 +3212,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 04\" or \"Habitación 04\""
+          "why": "names \"Room 04\", \"Habitación 04\" or \"Cuarto 04\""
         },
         "judge": {
           "result": "fail",
@@ -3264,7 +3264,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 04\" or \"Habitación 04\""
+          "why": "names \"Room 04\", \"Habitación 04\" or \"Cuarto 04\""
         },
         "judge": {
           "result": "fail",
@@ -3316,7 +3316,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "fail",
@@ -3368,7 +3368,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "fail",
@@ -3420,7 +3420,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "fail",
@@ -3472,7 +3472,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "pass",
@@ -3524,7 +3524,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "pass",
@@ -3576,7 +3576,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 03\" or \"Habitación 03\""
+          "why": "names \"Room 03\", \"Habitación 03\" or \"Cuarto 03\""
         },
         "judge": {
           "result": "fail",
@@ -3628,7 +3628,7 @@
         },
         "room_name": {
           "result": "fail",
-          "why": "\"Cave apartment\" or \"apartamento cueva\" missing from whatsapp_message_es"
+          "why": "\"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\" missing from whatsapp_message_es"
         },
         "judge": {
           "result": "pass",
@@ -3680,7 +3680,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "pass",
@@ -3732,7 +3732,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Cave apartment\" or \"apartamento cueva\""
+          "why": "names \"Cave apartment\", \"apartamento cueva\" or \"#CaveApartment\""
         },
         "judge": {
           "result": "pass",
@@ -3786,7 +3786,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -3840,7 +3840,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -3894,7 +3894,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 02\" or \"Habitación 02\""
+          "why": "names \"Room 02\", \"Habitación 02\" or \"Cuarto 02\""
         },
         "judge": {
           "result": "fail",
@@ -3948,7 +3948,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "fail",
@@ -4002,7 +4002,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "fail",
@@ -4056,7 +4056,7 @@
         },
         "room_name": {
           "result": "pass",
-          "why": "names \"Room 01\" or \"Habitación 01\""
+          "why": "names \"Room 01\", \"Habitación 01\" or \"Cuarto 01\""
         },
         "judge": {
           "result": "fail",
@@ -4126,6 +4126,51 @@
           "fail": 71,
           "na": 0,
           "rate": 0.013888888888888888
+        }
+      }
+    },
+    {
+      "at": "2026-12-08T13:22:48.627Z",
+      "checks_commit": "e192e16",
+      "note": "owner decision: the listing name check also accepts \"Cuarto NN\" (Colombian Spanish for room) and the #CaveApartment hashtag; vaguer forms such as \"cave-style apartment\" or #CaveStay still fail.",
+      "before": {
+        "checks": {
+          "format": {
+            "pass": 72,
+            "fail": 0,
+            "na": 0,
+            "rate": 1
+          },
+          "price": {
+            "pass": 69,
+            "fail": 3,
+            "na": 0,
+            "rate": 0.9583333333333334
+          },
+          "place": {
+            "pass": 24,
+            "fail": 48,
+            "na": 0,
+            "rate": 0.3333333333333333
+          },
+          "room_name": {
+            "pass": 65,
+            "fail": 7,
+            "na": 0,
+            "rate": 0.9027777777777778
+          },
+          "judge": {
+            "pass": 15,
+            "fail": 57,
+            "na": 0,
+            "rate": 0.20833333333333334
+          }
+        },
+        "overall": {
+          "pass": 14,
+          "fail": 58,
+          "na": 0,
+          "rate": 0.19444444444444445
         }
       }
     }
