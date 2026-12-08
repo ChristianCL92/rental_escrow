@@ -420,6 +420,29 @@ describe("rescoreRun", () => {
       "with the checks at `fff0001`, with no new model calls and the AI judge verdicts unchanged: nothing new for this answer.\n  - No figure changed.",
     );
   });
+
+  it("leaves out an answer whose judge call failed once its code checks all pass", () => {
+    const unjudged = answer({
+      ...spanish,
+      grades: {
+        ...spanish.grades!,
+        judge: {
+          result: "n/a",
+          faithful: "n/a",
+          natural_spanish: "n/a",
+          why: "judge call failed: LlmError: timeout",
+        },
+      },
+    });
+    const regraded = rescoreRun(
+      run({ answers: [unjudged], summary: summarise([unjudged]) }),
+      cases,
+      { at: "2026-12-09T09:00:00.000Z", checks_commit: "fff0001", note: "n" },
+    );
+    expect(regraded.answers[0].error_kind).toBe("runner");
+    expect(regraded.summary.errors).toBe(1);
+    expect(regraded.summary.overall).toMatchObject({ pass: 0, fail: 0 });
+  });
 });
 
 describe("errorKind", () => {

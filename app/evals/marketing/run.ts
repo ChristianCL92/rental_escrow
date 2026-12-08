@@ -44,6 +44,7 @@ import {
   writeRun,
 } from "./files";
 import {
+  codeChecksPass,
   errorKind,
   latestFullRun,
   PRICE_TABLE,
@@ -290,13 +291,13 @@ const runAnswer = async (
         },
       );
     } catch (error) {
-      const message = describeError(error);
-      if (Object.values(checks).every((check) => check.result === "pass")) {
-        record.error = `judge: ${message}`;
+      const why = `judge call failed: ${describeError(error)}`;
+      if (codeChecksPass(checks)) {
+        record.error = why;
         record.error_kind = "runner";
         return record;
       }
-      judge = { ...judge, why: `judge call failed: ${message}` };
+      judge = { ...judge, why };
     }
   }
 

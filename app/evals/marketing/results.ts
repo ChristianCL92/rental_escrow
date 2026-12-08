@@ -132,6 +132,13 @@ export const errorKind = (error: string): ErrorKind =>
     ? "generator"
     : "runner";
 
+/**
+ * Every code check passed, so a failed judge call is the only reason the
+ * answer has no verdict: a runner error, not a fail.
+ */
+export const codeChecksPass = (checks: Omit<Grades, "judge">): boolean =>
+  CHECKS.every((name) => name === "judge" || checks[name].result === "pass");
+
 const kindOf = (answer: AnswerRecord): ErrorKind | null =>
   answer.error === undefined
     ? answer.grades === null
@@ -374,6 +381,15 @@ export const rescoreRun = (
       ...answer.grades,
       ...runContentChecks(property, answer.output),
     };
+    if (grades.judge.result === "n/a" && codeChecksPass(grades)) {
+      return {
+        ...answer,
+        grades: null,
+        pass: false,
+        error: grades.judge.why,
+        error_kind: "runner",
+      };
+    }
     return {
       ...answer,
       grades,
