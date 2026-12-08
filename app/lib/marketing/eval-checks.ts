@@ -155,15 +155,18 @@ const fold = (text: string): string =>
     .replace(/\s+/g, " ");
 
 /**
- * The names copy may use for a listing: the name the site shows, or its
- * Spanish form, which the WhatsApp message naturally uses. "Room 02" is also
- * "Habitación 02"; "Cave apartment" is also "apartamento cueva".
+ * The names copy may use for a listing: the name the site shows, or a form the
+ * owner accepts. "Room 02" is also "Habitación 02" or "Cuarto 02" (Colombian
+ * Spanish); "Cave apartment" is also "apartamento cueva" or the hashtag
+ * "#CaveApartment".
  */
 export const acceptedNames = (name: string): string[] => {
   const room = /^room (\d+)$/.exec(fold(name.trim()));
-  if (room) return [`Room ${room[1]}`, `Habitación ${room[1]}`];
+  if (room) {
+    return [`Room ${room[1]}`, `Habitación ${room[1]}`, `Cuarto ${room[1]}`];
+  }
   if (fold(name.trim()) === "cave apartment") {
-    return ["Cave apartment", "apartamento cueva"];
+    return ["Cave apartment", "apartamento cueva", "#CaveApartment"];
   }
   return [name];
 };
@@ -179,9 +182,10 @@ const namePattern = (name: string): RegExp =>
   );
 
 /**
- * Every channel names the listing, ignoring case, accents and spacing, by its
- * site name or its Spanish form (see acceptedNames). Anything else, such as
- * "cave escape" or "cueva subterránea", fails: guests book by that name.
+ * Every channel names the listing, ignoring case, accents and spacing, by one
+ * of its accepted names (see acceptedNames). Anything vaguer, such as "cave
+ * escape", "cave-style apartment" or "cueva subterránea", fails: guests book
+ * by that name.
  */
 export const checkRoomName = (texts: CopyTexts, name: string): CheckResult => {
   const names = acceptedNames(name);
@@ -189,7 +193,11 @@ export const checkRoomName = (texts: CopyTexts, name: string): CheckResult => {
   const missing = Object.entries(texts)
     .filter(([, text = ""]) => !patterns.some((p) => p.test(fold(text))))
     .map(([field]) => field);
-  const quoted = names.map((n) => `"${n}"`).join(" or ");
+  const all = names.map((n) => `"${n}"`);
+  const quoted =
+    all.length === 1
+      ? all[0]
+      : `${all.slice(0, -1).join(", ")} or ${all[all.length - 1]}`;
   return missing.length === 0
     ? pass(`names ${quoted}`)
     : fail(`${quoted} missing from ${missing.join(", ")}`);

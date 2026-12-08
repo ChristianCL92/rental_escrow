@@ -436,7 +436,7 @@ const CHECK_ROWS: {
   { name: "place", title: "Place correct (no Spain)", grader: "code" },
   {
     name: "room_name",
-    title: "Listing name present (site or Spanish name)",
+    title: "Listing name present (site name or an accepted form)",
     grader: "code",
   },
   {
@@ -474,22 +474,31 @@ const oneLine = (text: string): string =>
 
 /**
  * Says that a run's code checks were re-graded, and gives every figure that
- * changed, as first graded and after.
+ * changed, before and after that re-grade. `index` picks the re-grade: the
+ * figures after it are the next re-grade's "before", or the run's summary.
  */
-const rescoreNote = (run: RunResults, rescore: Rescore): string[] => {
-  const after = (name: CheckName | "overall"): Tally =>
-    name === "overall" ? run.summary.overall : run.summary.checks[name];
-  const before = (name: CheckName | "overall"): Tally =>
-    name === "overall" ? rescore.before.overall : rescore.before.checks[name];
+const rescoreNote = (run: RunResults, index: number): string[] => {
+  const rescores = run.rescored ?? [];
+  const rescore = rescores[index];
+  const next = rescores[index + 1]?.before ?? {
+    checks: run.summary.checks,
+    overall: run.summary.overall,
+  };
+  const tally =
+    (figures: Rescore["before"]) =>
+    (name: CheckName | "overall"): Tally =>
+      name === "overall" ? figures.overall : figures.checks[name];
+  const before = tally(rescore.before);
+  const after = tally(next);
   const changed = CHECK_ROWS.filter(
     (row) => percent(before(row.name)) !== percent(after(row.name)),
   ).map(
     (row) =>
-      `  - ${row.title}: ${percent(before(row.name))} as first graded, ${percent(after(row.name))} after`,
+      `  - ${row.title}: ${percent(before(row.name))} before, ${percent(after(row.name))} after`,
   );
   return [
     `- Code checks of \`${run.run}\` re-graded offline on ${rescore.at.slice(0, 10)} with the checks at \`${rescore.checks_commit}\`, with no new model calls and the AI judge verdicts unchanged: ${rescore.note}`,
-    ...changed,
+    ...(changed.length > 0 ? changed : ["  - No figure changed."]),
   ];
 };
 
@@ -527,9 +536,9 @@ export const renderReport = (
     }
   }
   for (const r of runs) {
-    for (const rescore of r.rescored ?? []) {
-      lines.push(...rescoreNote(r, rescore));
-    }
+    (r.rescored ?? []).forEach((_, index) =>
+      lines.push(...rescoreNote(r, index)),
+    );
   }
   lines.push("");
 

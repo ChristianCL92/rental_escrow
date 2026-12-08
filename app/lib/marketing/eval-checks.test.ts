@@ -208,10 +208,23 @@ describe("checkRoomName", () => {
     }
   });
 
-  it("passes the Spanish name of the cave apartment", () => {
+  it("passes the Colombian Spanish name of a room", () => {
+    for (const whatsapp of [
+      "Desde el Cuarto 01 ves toda la cordillera.",
+      "se ve la cordillera desde el balcón del cuarto 01.",
+    ]) {
+      expect(
+        checkRoomName({ whatsapp_message_es: whatsapp }, "Room 01").result,
+      ).toBe("pass");
+    }
+  });
+
+  it("passes the Spanish name of the cave apartment, and #CaveApartment", () => {
     for (const whatsapp of [
       "Nuestro apartamento cueva te espera.",
       "El Apartamento Cueva, fresco en verano.",
+      "Wake up inside a cave. #ColombianAndes #CaveApartment #Glamping",
+      "Sleep in the cave #caveapartment",
     ]) {
       expect(
         checkRoomName({ whatsapp_message_es: whatsapp }, "Cave apartment")
@@ -225,6 +238,9 @@ describe("checkRoomName", () => {
       "Your cave escape awaits #a #b #c",
       "Una cueva subterránea solo para ti.",
       "Un apartamento tranquilo en la montaña.",
+      "A cave-style apartment, private balcony, nature reserve views.",
+      "Sleep inside the mountain, wake up to nature reserve views.",
+      "Your cave stay awaits. #CaveStay #CaveApartments",
     ]) {
       expect(
         checkRoomName({ instagram_caption: text }, "Cave apartment").result,
@@ -253,7 +269,7 @@ describe("checkRoomName", () => {
     );
     expect(check.result).toBe("fail");
     expect(check.why).toBe(
-      '"Room 01" or "Habitación 01" missing from whatsapp_message_es',
+      '"Room 01", "Habitación 01" or "Cuarto 01" missing from whatsapp_message_es',
     );
   });
 });

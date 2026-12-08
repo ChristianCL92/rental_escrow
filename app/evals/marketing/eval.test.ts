@@ -353,8 +353,24 @@ describe("rescoreRun", () => {
       "re-graded offline on 2026-12-08 with the checks at `fff0000`",
     );
     expect(report).toContain(
-      "  - Listing name present (site or Spanish name): 0% (0/1) as first graded, 100% (1/1) after",
+      "  - Listing name present (site name or an accepted form): 0% (0/1) before, 100% (1/1) after",
     );
     expect(report).not.toContain("Every check passes: ");
+  });
+
+  it("gives each later re-grade its own before and after", () => {
+    const again = rescoreRun(rescored, cases, {
+      at: "2026-12-09T09:00:00.000Z",
+      checks_commit: "fff0001",
+      note: "nothing new for this answer.",
+    });
+    expect(again.rescored).toHaveLength(2);
+    const report = renderReport(again, null, null);
+    expect(report).toContain(
+      "  - Listing name present (site name or an accepted form): 0% (0/1) before, 100% (1/1) after",
+    );
+    expect(report).toContain(
+      "with the checks at `fff0001`, with no new model calls and the AI judge verdicts unchanged: nothing new for this answer.\n  - No figure changed.",
+    );
   });
 });
