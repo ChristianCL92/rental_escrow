@@ -136,8 +136,7 @@ Client page → `POST /api/marketing/generate` → Anthropic, via a TanStack
   with the validation errors appended. Shared by the route and the eval in
   `evals/marketing/`, so the eval measures exactly what the site sends.
 - **`app/api/marketing/generate/route.ts`**: parses the request, calls the
-  generator, and maps the outcome to HTTP: a second validation failure is a
-  502.
+  generator, and maps the outcome to HTTP: a second validation failure is a 502.
 
 The generator also checks that every requested channel came back and drops
 any that were not requested; the schema alone cannot do this, since it has no
