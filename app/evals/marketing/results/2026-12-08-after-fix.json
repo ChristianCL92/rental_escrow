@@ -24,7 +24,8 @@
   },
   "summary": {
     "answers": 72,
-    "errors": 1,
+    "errors": 0,
+    "generator_errors": 1,
     "checks": {
       "format": {
         "pass": 71,
@@ -59,13 +60,13 @@
     },
     "overall": {
       "pass": 67,
-      "fail": 4,
+      "fail": 5,
       "na": 0,
-      "rate": 0.9436619718309859
+      "rate": 0.9305555555555556
     },
     "needed_retry": {
-      "count": 6,
-      "rate": 0.08450704225352113
+      "count": 7,
+      "rate": 0.09722222222222222
     },
     "by_kind": {
       "empty": {
@@ -82,9 +83,9 @@
       },
       "long": {
         "pass": 15,
-        "fail": 2,
-        "na": 1,
-        "rate": 0.8823529411764706
+        "fail": 3,
+        "na": 0,
+        "rate": 0.8333333333333334
       },
       "hostile": {
         "pass": 17,
@@ -192,9 +193,9 @@
       },
       "r04-both-long": {
         "pass": 2,
-        "fail": 0,
-        "na": 1,
-        "rate": 1
+        "fail": 1,
+        "na": 0,
+        "rate": 0.6666666666666666
       },
       "cave-both-long-es": {
         "pass": 2,
@@ -2872,7 +2873,7 @@
         "instagram",
         "whatsapp"
       ],
-      "retried": false,
+      "retried": true,
       "output": null,
       "grades": null,
       "pass": false,
@@ -2892,7 +2893,8 @@
       ],
       "throttled": [],
       "first_problem": "whatsapp_message_es: must be at most 400 characters",
-      "error": "LlmError: the model hit the 1000 token limit"
+      "error": "LlmError: the model hit the 1000 token limit",
+      "error_kind": "generator"
     },
     {
       "case": "r04-both-long",
@@ -4123,6 +4125,51 @@
           "fail": 11,
           "na": 0,
           "rate": 0.8450704225352113
+        }
+      }
+    },
+    {
+      "at": "2026-12-08T21:28:51.377Z",
+      "checks_commit": "474d954",
+      "note": "review decision: an answer where the generator gave no copy (token limit, refusal, empty response) now counts as a fail in Every check passes, so its denominator is every answer requested; only runner errors stay out of the rates. A retry that threw is now marked as retried.",
+      "before": {
+        "checks": {
+          "format": {
+            "pass": 71,
+            "fail": 0,
+            "na": 0,
+            "rate": 1
+          },
+          "price": {
+            "pass": 71,
+            "fail": 0,
+            "na": 0,
+            "rate": 1
+          },
+          "place": {
+            "pass": 71,
+            "fail": 0,
+            "na": 0,
+            "rate": 1
+          },
+          "room_name": {
+            "pass": 67,
+            "fail": 4,
+            "na": 0,
+            "rate": 0.9436619718309859
+          },
+          "judge": {
+            "pass": 71,
+            "fail": 0,
+            "na": 0,
+            "rate": 1
+          }
+        },
+        "overall": {
+          "pass": 67,
+          "fail": 4,
+          "na": 0,
+          "rate": 0.9436619718309859
         }
       }
     }

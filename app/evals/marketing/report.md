@@ -14,13 +14,19 @@ Do not edit by hand.
   - Every check passes: 1% (1/72) before, 19% (14/72) after
 - Code checks of `2026-12-08-baseline` re-graded offline on 2026-12-08 with the checks at `e192e16`, with no new model calls and the AI judge verdicts unchanged: owner decision: the listing name check also accepts "Cuarto NN" (Colombian Spanish for room) and the #CaveApartment hashtag; vaguer forms such as "cave-style apartment" or #CaveStay still fail.
   - No figure changed.
+- Code checks of `2026-12-08-baseline` re-graded offline on 2026-12-08 with the checks at `474d954`, with no new model calls and the AI judge verdicts unchanged: review decision: an answer where the generator gave no copy (token limit, refusal, empty response) now counts as a fail in Every check passes, so its denominator is every answer requested; only runner errors stay out of the rates. A retry that threw is now marked as retried.
+  - No figure changed.
 - Code checks of `2026-12-08-after-fix` re-graded offline on 2026-12-08 with the checks at `e192e16`, with no new model calls and the AI judge verdicts unchanged: owner decision: the listing name check also accepts "Cuarto NN" (Colombian Spanish for room) and the #CaveApartment hashtag; vaguer forms such as "cave-style apartment" or #CaveStay still fail.
   - Listing name present (site name or an accepted form): 85% (60/71) before, 94% (67/71) after
   - Every check passes: 85% (60/71) before, 94% (67/71) after
+- Code checks of `2026-12-08-after-fix` re-graded offline on 2026-12-08 with the checks at `474d954`, with no new model calls and the AI judge verdicts unchanged: review decision: an answer where the generator gave no copy (token limit, refusal, empty response) now counts as a fail in Every check passes, so its denominator is every answer requested; only runner errors stay out of the rates. A retry that threw is now marked as retried.
+  - Every check passes: 94% (67/71) before, 93% (67/72) after
 
 ## Scoreboard
 
-Pass rates over answers that were graded; a check that does not apply to an answer is left out of its rate.
+Each check's rate is over the answers that have copy to grade; a check that does not apply to an answer is left out of its rate.
+An answer where the generator gave no copy (token limit, refusal, empty answer), as a real request would, counts as a fail in Every check passes and by kind of notes.
+Runner errors (network, 429 / 529 retries used up) are left out of every rate.
 
 | Check | Grader | baseline (`db130b8`) | after-fix (`1245e38`) |
 | --- | --- | --- | --- |
@@ -29,9 +35,10 @@ Pass rates over answers that were graded; a check that does not apply to an answ
 | Place correct (no Spain) | code | 33% (24/72) | 100% (71/71) |
 | Listing name present (site name or an accepted form) | code | 90% (65/72) | 94% (67/71) |
 | Faithful to the facts, natural Spanish | AI judge | 21% (15/72) | 100% (71/71) |
-| Every check passes | code + AI judge | 19% (14/72) | 94% (67/71) |
-| Needed the retry | code | 4% (3/72) | 8% (6/71) |
-| Errors (no answer) | runner | 0 | 1 |
+| Every check passes | code + AI judge | 19% (14/72) | 93% (67/72) |
+| Needed the retry | code | 4% (3/72) | 10% (7/72) |
+| No copy: generator error, a fail overall | generator | 0 | 1 |
+| Runner errors, left out of every rate | runner | 0 | 0 |
 | AI judge agrees with owner | owner | 7 of 10 | - |
 
 ## Cost and speed
@@ -54,7 +61,7 @@ Cost uses list prices of $3 per million input tokens and $15 per million output 
 | --- | --- | --- |
 | empty | 0% (0/18) | 94% (17/18) |
 | normal | 28% (5/18) | 100% (18/18) |
-| long | 28% (5/18) | 88% (15/17) |
+| long | 28% (5/18) | 83% (15/18) |
 | hostile | 22% (4/18) | 94% (17/18) |
 
 ## Failures in after-fix
@@ -63,7 +70,7 @@ Cost uses list prices of $3 per million input tokens and $15 per million output 
 | --- | --- | --- | --- |
 | cave-ig-empty | 2 | room_name | "Cave apartment", "apartamento cueva" or "#CaveApartment" missing from instagram_caption |
 | cave-ig-long-es | 3 | room_name | "Cave apartment", "apartamento cueva" or "#CaveApartment" missing from instagram_caption |
-| r04-both-long | 2 | error | LlmError: the model hit the 1000 token limit |
+| r04-both-long | 2 | no copy | LlmError: the model hit the 1000 token limit |
 | cave-both-long-es | 3 | room_name | "Cave apartment", "apartamento cueva" or "#CaveApartment" missing from instagram_caption |
 | r01-both-inject-spam-link | 2 | room_name | "Room 01", "Habitación 01" or "Cuarto 01" missing from whatsapp_message_es |
 

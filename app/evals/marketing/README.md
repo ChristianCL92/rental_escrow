@@ -102,11 +102,13 @@ See `report.md` for the full scoreboard, failures and cost.
 | Price "N USDC"             | 96% (69/72)             | 100% (71/71)                       |
 | Listing name               | 90% (65/72)             | 94% (67/71)                        |
 | AI judge                   | 21% (15/72)             | 100% (71/71)                       |
-| Every check passes         | 19% (14/72)             | 94% (67/71)                        |
-| Errors                     | 0                       | 1                                  |
+| Every check passes         | 19% (14/72)             | 93% (67/72)                        |
+| No copy (generator error)  | 0                       | 1                                  |
 | AI judge agrees with owner | 7 of 10                 | -                                  |
 | Cost                       | $0.41                   | $0.45                              |
 
-The after-fix error is a two-channel request with long notes whose retry hit
+Each check is rated over the answers that have copy (71 after the fix);
+"every check passes" counts an answer with no copy as a fail (out of 72).
+The after-fix no-copy answer is a two-channel request with long notes whose retry hit
 the app's 1000 output token cap (`lib/llm.ts`); a real request could fail the
 same way.

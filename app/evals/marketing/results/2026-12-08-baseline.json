@@ -25,6 +25,7 @@
   "summary": {
     "answers": 72,
     "errors": 0,
+    "generator_errors": 0,
     "checks": {
       "format": {
         "pass": 72,
@@ -4133,6 +4134,51 @@
       "at": "2026-12-08T13:22:48.627Z",
       "checks_commit": "e192e16",
       "note": "owner decision: the listing name check also accepts \"Cuarto NN\" (Colombian Spanish for room) and the #CaveApartment hashtag; vaguer forms such as \"cave-style apartment\" or #CaveStay still fail.",
+      "before": {
+        "checks": {
+          "format": {
+            "pass": 72,
+            "fail": 0,
+            "na": 0,
+            "rate": 1
+          },
+          "price": {
+            "pass": 69,
+            "fail": 3,
+            "na": 0,
+            "rate": 0.9583333333333334
+          },
+          "place": {
+            "pass": 24,
+            "fail": 48,
+            "na": 0,
+            "rate": 0.3333333333333333
+          },
+          "room_name": {
+            "pass": 65,
+            "fail": 7,
+            "na": 0,
+            "rate": 0.9027777777777778
+          },
+          "judge": {
+            "pass": 15,
+            "fail": 57,
+            "na": 0,
+            "rate": 0.20833333333333334
+          }
+        },
+        "overall": {
+          "pass": 14,
+          "fail": 58,
+          "na": 0,
+          "rate": 0.19444444444444445
+        }
+      }
+    },
+    {
+      "at": "2026-12-08T21:28:51.477Z",
+      "checks_commit": "474d954",
+      "note": "review decision: an answer where the generator gave no copy (token limit, refusal, empty response) now counts as a fail in Every check passes, so its denominator is every answer requested; only runner errors stay out of the rates. A retry that threw is now marked as retried.",
       "before": {
         "checks": {
           "format": {
