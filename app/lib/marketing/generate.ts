@@ -36,7 +36,7 @@ export const CHANNEL_RULES = {
 >;
 
 export const SYSTEM = [
-  "You write short marketing copy for a rural guesthouse in Spain.",
+  "You write short marketing copy for a rural guesthouse in the Colombian Andes.",
   "Return ONLY a JSON object containing exactly the requested keys.",
   "No markdown fences, no commentary, no extra keys.",
 ].join(" ");
