@@ -109,10 +109,13 @@ rental_escrow/
 │   │   ├── llm.ts                         # Anthropic call, single swappable seam
 │   │   ├── marketing/schema.ts            # Zod output contract for generated copy
 │   │   ├── marketing/schema.test.ts       # Unit tests for the contract
+│   │   ├── marketing/generate.ts          # Prompt, answer checks and retry (route + eval)
+│   │   ├── marketing/eval-checks.ts       # Code graders for the marketing eval
 │   │   ├── demo-wallet/                   # Demo wallet adapter, signing policy, key storage
 │   │   ├── server/demo-wallet/            # Demo wallet funding service + tests
 │   │   ├── ratelimit.ts                   # Upstash limiters (bookings, marketing, demo wallet)
 │   │   └── utils.ts                       # Helpers
+│   ├── evals/marketing/                   # Eval of the marketing copy generator (paid runs)
 │   └── README.md                          # Frontend-specific docs
 │
 ├── programs/rental_escrow/                # Anchor program (Rust)
@@ -358,6 +361,30 @@ and therefore spoofable.
 Swapping providers means rewriting `lib/llm.ts` and nothing else — it is the
 only file that knows the provider exists, and it never lets
 `ANTHROPIC_API_KEY` past the server boundary.
+
+## Evals
+
+The marketing copy generator has an eval in
+[`app/evals/marketing/`](app/evals/marketing/README.md): 24 fixed cases
+(empty, normal, long and hostile campaign notes) run 3 times each through the
+same code the route uses, graded by code checks (format, price in USDC, no
+Spain, listing name) and an AI judge (claims backed by the listing, natural
+Spanish). The owner hand-grades a sample to check the judge.
+
+```bash
+cd app
+bun run eval:marketing --trials 3 --label <name>   # paid: 72 answers, about $0.45, 2 minutes
+```
+
+Paid runs happen on a developer machine with the app's key in
+`app/.env.local`, never inside an agent sandbox and never in CI; they share
+that key's bill and rate limit with the live generator. CI runs only the free
+unit tests of the graders (`bun test lib`).
+
+The eval found that the prompt placed El Solar in Spain. After fixing it,
+"no Spain" went from 33% to 100% of answers and every check passing from 19%
+to 94%. Full figures are in
+[`app/evals/marketing/report.md`](app/evals/marketing/report.md).
 
 ## Demo
 

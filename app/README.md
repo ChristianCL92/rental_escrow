@@ -241,6 +241,10 @@ bun run test:unit   # Bun's test runner, scoped to lib/ and evals/
 bun run test:e2e    # Playwright (requires: npx playwright install)
 ```
 
+The marketing copy eval (`evals/marketing/`, paid) is not part of either: see
+[`evals/marketing/README.md`](evals/marketing/README.md) for how and where to
+run it.
+
 `test:unit` is scoped to `lib` and `evals` on purpose: unscoped, Bun's runner would also
 collect the Playwright specs under `e2e/` and choke on their imports. CI runs `bun test lib`. It
 covers the marketing output contract in `lib/marketing/schema.ts` (hashtag
