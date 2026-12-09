@@ -402,6 +402,22 @@ export const rescoreRun = (
   };
 };
 
+/**
+ * Why `run` cannot be re-graded offline, or null when it can. The re-grade
+ * checks prices and names against lib/properties.ts as it is now, so that
+ * file must be unchanged since the run's prompt commit. `listingChanged` is
+ * null when the two could not be compared.
+ */
+export const rescoreRefusal = (
+  run: RunResults,
+  listingChanged: boolean | null,
+): string | null => {
+  if (listingChanged === false) return null;
+  return listingChanged === null
+    ? `cannot re-grade ${run.run}: could not compare lib/properties.ts with its prompt commit ${run.prompt_commit}`
+    : `cannot re-grade ${run.run}: lib/properties.ts changed since its prompt commit ${run.prompt_commit}, so prices and names would not match its answers`;
+};
+
 /** The latest run of all the cases, which report.md is written for. */
 export const latestFullRun = (runs: RunResults[]): RunResults | null =>
   runs

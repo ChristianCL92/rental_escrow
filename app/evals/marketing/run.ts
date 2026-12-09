@@ -65,7 +65,6 @@ interface Options {
   trials: number;
   label: string;
   limit: number | null;
-  concurrency: number;
   /** Folder for the results file and report.md; null means the repo's own. */
   out: string | null;
 }
@@ -75,7 +74,6 @@ const USAGE = `usage: bun run eval:marketing --label <name> [options]
   --label <name>       name for this run, e.g. baseline (lowercase, digits, dashes)
   --trials <n>         answers per case (default 3)
   --limit <n>          only the first n cases, for a cheap smoke run
-  --concurrency <n>    model calls in flight, 1 to 3 (default 3)
   --out <dir>          write the results file and report.md to <dir> instead of
                        evals/marketing/results/ and evals/marketing/report.md
   --help               show this and exit, without calling the API
@@ -88,7 +86,6 @@ const parseArgs = (argv: string[]): Options | "help" => {
     trials: 3,
     label: "",
     limit: null,
-    concurrency: MAX_CONCURRENCY,
     out: null,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -104,8 +101,6 @@ const parseArgs = (argv: string[]): Options | "help" => {
     };
     if (flag === "--trials") options.trials = positive();
     else if (flag === "--limit") options.limit = positive();
-    else if (flag === "--concurrency")
-      options.concurrency = Math.min(positive(), MAX_CONCURRENCY);
     else if (flag === "--label") {
       if (!value || !/^[a-z0-9-]+$/.test(value)) {
         throw new Error(
@@ -139,6 +134,7 @@ const git = (...args: string[]): string | null => {
 /** Files whose edits change what the eval measures. */
 const PROMPT_PATHS = [
   "lib/llm.ts",
+  "lib/properties.ts",
   "lib/marketing",
   "app/api/marketing",
   "evals/marketing/judge.ts",
@@ -351,7 +347,7 @@ const main = async () => {
   const run = runId(options.label, startedAt, [RESULTS_DIR, resultsDir]);
   const total = cases.length * options.trials;
   process.stderr.write(
-    `${run}: ${cases.length} cases x ${options.trials} trials = ${total} answers, ${options.concurrency} at a time\n`,
+    `${run}: ${cases.length} cases x ${options.trials} trials = ${total} answers, ${MAX_CONCURRENCY} at a time\n`,
   );
 
   let done = 0;
@@ -375,7 +371,7 @@ const main = async () => {
       return answer;
     }),
   );
-  const answers = await pool(tasks, options.concurrency);
+  const answers = await pool(tasks, MAX_CONCURRENCY);
   const finishedAt = new Date();
 
   const dirty = git("status", "--porcelain", "--", ...PROMPT_PATHS);
@@ -397,7 +393,7 @@ const main = async () => {
     cases: cases.length,
     trials: options.trials,
     limit: options.limit,
-    concurrency: options.concurrency,
+    concurrency: MAX_CONCURRENCY,
     price_table: PRICE_TABLE,
     summary: summarise(answers),
     answers,

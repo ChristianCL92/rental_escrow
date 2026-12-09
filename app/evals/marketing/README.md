@@ -67,14 +67,16 @@ the repo clean.
 ## Free commands
 
 ```bash
-bun run eval:marketing:report                    # rebuild report.md from results/
+bun run eval:marketing:report                    # rebuild report.md for the latest full run
 bun run eval:marketing:rescore --run <id> --note "<what changed>"
 bun run test:unit                                # unit tests, lib/ and evals/
 ```
 
 `rescore` grades a saved run again after a code check is fixed, with no API
 calls and the judge verdicts kept. Each re-grade is recorded in the results
-file, and `report.md` shows the figures before and after it.
+file, and `report.md` shows the figures before and after it. It refuses to
+re-grade a run when `lib/properties.ts` changed since that run's prompt
+commit, because prices and names would no longer match its answers.
 
 ## Checking the judge
 

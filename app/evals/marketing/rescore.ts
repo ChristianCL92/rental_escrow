@@ -19,13 +19,36 @@ import {
   writeReport,
   writeRun,
 } from "./files";
-import { CHECKS, latestFullRun, rescoreRun, type RunResults } from "./results";
+import {
+  CHECKS,
+  latestFullRun,
+  rescoreRefusal,
+  rescoreRun,
+  type RunResults,
+} from "./results";
 
 const USAGE =
   'usage: bun run eval:marketing:rescore --run <id> --note "<what was corrected>"';
 
 const git = (...args: string[]): string =>
   execFileSync("git", args, { cwd: APP_DIR, encoding: "utf8" }).trim();
+
+/** Whether lib/properties.ts differs from `commit`; null if git cannot tell. */
+const listingChangedSince = (commit: string): boolean | null => {
+  try {
+    execFileSync(
+      "git",
+      ["diff", "--quiet", commit, "--", "lib/properties.ts"],
+      {
+        cwd: APP_DIR,
+        stdio: "ignore",
+      },
+    );
+    return false;
+  } catch (error) {
+    return (error as { status?: number }).status === 1 ? true : null;
+  }
+};
 
 const main = () => {
   const args = process.argv.slice(2);
@@ -49,6 +72,9 @@ const main = () => {
       `${id} ran cases ${run.cases_sha}, but cases.jsonl is now ${sha}; the answers cannot be matched to their listings`,
     );
   }
+  const refusal = rescoreRefusal(run, listingChangedSince(run.prompt_commit));
+  if (refusal) throw new Error(refusal);
+
   const graders = [
     "lib/marketing/eval-checks.ts",
     "evals/marketing/results.ts",

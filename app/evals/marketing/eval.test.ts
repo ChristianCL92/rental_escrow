@@ -7,6 +7,7 @@ import {
   latestFullRun,
   previousComparable,
   renderReport,
+  rescoreRefusal,
   rescoreRun,
   summarise,
   type AnswerRecord,
@@ -618,5 +619,25 @@ describe("re-grading the baseline after an after-fix run exists", () => {
     });
     expect(latestFullRun([baseline, after, smoke])?.run).toBe("after-fix");
     expect(latestFullRun([smoke])).toBeNull();
+  });
+});
+
+describe("rescoreRefusal", () => {
+  const baseline = run({ run: "baseline", prompt_commit: "abc1234" });
+
+  it("allows a re-grade when the listing data is unchanged", () => {
+    expect(rescoreRefusal(baseline, false)).toBeNull();
+  });
+
+  it("refuses when lib/properties.ts changed since the prompt commit", () => {
+    expect(rescoreRefusal(baseline, true)).toBe(
+      "cannot re-grade baseline: lib/properties.ts changed since its prompt commit abc1234, so prices and names would not match its answers",
+    );
+  });
+
+  it("refuses when the two cannot be compared", () => {
+    expect(rescoreRefusal(baseline, null)).toContain(
+      "could not compare lib/properties.ts with its prompt commit abc1234",
+    );
   });
 });
