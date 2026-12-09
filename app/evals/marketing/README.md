@@ -62,7 +62,8 @@ It writes `results/<date>-<name>.json` (every answer, its grades, tokens,
 timings) and rewrites `report.md` for the latest full run, comparing it with
 the full run of the same cases before it. A `--limit` run leaves the report on
 the latest full run. `--out <dir>` writes both to another folder instead, to keep
-the repo clean.
+the repo clean. The results files are marked as generated in the root
+`.gitattributes`, so GitHub collapses them in diffs.
 
 ## Free commands
 
