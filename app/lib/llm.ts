@@ -11,7 +11,8 @@
 const ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
 
-const MODEL = "claude-sonnet-4-6";
+export const MODEL = "claude-sonnet-4-6";
+export const EFFORT = "low";
 const MAX_TOKENS = 1000;
 const TIMEOUT_MS = 30_000;
 
@@ -31,9 +32,21 @@ export class LlmError extends Error {
   }
 }
 
-interface GenerateTextArgs {
+/** Token counts the provider reported for one call. */
+export interface LlmUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface GenerateTextArgs {
   system: string;
   prompt: string;
+  /**
+   * Called with the provider's token counts once a response arrives, before
+   * the response is checked. The app ignores usage; the marketing eval uses it
+   * to report what a run costs.
+   */
+  onUsage?: (usage: LlmUsage) => void;
 }
 
 interface AnthropicTextBlock {
@@ -44,11 +57,13 @@ interface AnthropicTextBlock {
 interface AnthropicMessage {
   content?: AnthropicTextBlock[];
   stop_reason?: string;
+  usage?: { input_tokens?: number; output_tokens?: number };
 }
 
 export const generateText = async ({
   system,
   prompt,
+  onUsage,
 }: GenerateTextArgs): Promise<string> => {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -78,7 +93,7 @@ export const generateText = async ({
         // at low effort but 828/1000 at medium, so raising effort here means
         // raising MAX_TOKENS too, or the retry truncates and 502s.
         thinking: { type: "adaptive" },
-        output_config: { effort: "low" },
+        output_config: { effort: EFFORT },
         messages: [{ role: "user", content: prompt }],
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -99,6 +114,11 @@ export const generateText = async ({
   }
 
   const message = (await response.json()) as AnthropicMessage;
+
+  onUsage?.({
+    inputTokens: message.usage?.input_tokens ?? 0,
+    outputTokens: message.usage?.output_tokens ?? 0,
+  });
 
   if (message.stop_reason === "refusal") {
     throw new LlmError("the model declined to answer this prompt");
