@@ -260,6 +260,7 @@ const main = async () => {
       );
     }
   }
+  const earlier = loadRuns(resultsDir);
 
   const startedAt = new Date();
   const run = runId(options.label, startedAt, [RESULTS_DIR, resultsDir]);
@@ -318,7 +319,7 @@ const main = async () => {
   };
 
   const resultsFile = writeRun(results, resultsDir);
-  const runs = loadRuns(resultsDir);
+  const runs = [results, ...earlier];
   const reportFile = writeReport(
     latestFullRun(runs) ?? results,
     runs,
