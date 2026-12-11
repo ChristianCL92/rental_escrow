@@ -8,13 +8,18 @@
  *
  *   bun run eval:marketing:rejudge --run <id> --note "<what changed>"
  *   bun run eval:marketing:rejudge --run <id> --note "<what changed>" --out ~/handoff
+ *   bun run eval:marketing:rejudge --run <id> --note "<what changed>" --only-missing
+ *
+ * --only-missing judges only the labelled answers that have no valid verdict
+ * from the current rubric yet, such as one whose judge call failed in an
+ * earlier re-judge; the others keep their earlier verdicts.
  *
  * --out writes the updated results file and report.md to another folder
  * instead of results/ and report.md here, so the re-judge can leave the repo
  * clean.
  *
- * Paid: one judge call per labelled answer (two if the first verdict is not
- * valid JSON), on the ANTHROPIC_API_KEY in app/.env.local.
+ * Paid: one judge call per labelled answer (two if the first reply is not a
+ * valid verdict), on the ANTHROPIC_API_KEY in app/.env.local.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -33,14 +38,16 @@ import {
   writeReport,
   writeRun,
 } from "./files";
-import { judgeCopy, type JudgeGrade } from "./judge";
+import { failedJudgeCall, judgeCopy, type JudgeGrade } from "./judge";
 import {
   agreement,
   callsCost,
   labelledAnswers,
   latestFullRun,
   rescoreRefusal,
+  verdictUnder,
   withRejudge,
+  type AnswerRecord,
   type CallRecord,
   type RejudgedAnswer,
   type RunResults,
@@ -54,6 +61,8 @@ const USAGE = `usage: bun run eval:marketing:rejudge --run <id> --note "<what ch
   --note <text>        what changed since they were judged, in one sentence
   --out <dir>          write the updated results file and report.md to <dir>
                        instead of evals/marketing/results/ and report.md
+  --only-missing       judge only the labelled answers with no valid verdict
+                       from the current rubric yet
   --help               show this and exit, without calling the API
 
 Paid: one judge call per labelled answer, on ANTHROPIC_API_KEY, which Bun
@@ -63,14 +72,24 @@ interface Options {
   run: string;
   note: string;
   out: string | null;
+  onlyMissing: boolean;
 }
 
 const parseArgs = (argv: string[]): Options | "help" => {
   if (argv.includes("--help") || argv.includes("-h")) return "help";
-  const options: Options = { run: "", note: "", out: null };
+  const options: Options = {
+    run: "",
+    note: "",
+    out: null,
+    onlyMissing: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const value = argv[i + 1];
+    if (flag === "--only-missing") {
+      options.onlyMissing = true;
+      continue;
+    }
     if (flag !== "--run" && flag !== "--note" && flag !== "--out") {
       throw new Error(`unknown argument ${flag}\n${USAGE}`);
     }
@@ -122,11 +141,25 @@ const main = async () => {
   }
   const run = JSON.parse(readFileSync(runFile, "utf8")) as RunResults;
   const labels = loadLabels().filter((label) => label.run === run.run);
-  const answers = labelledAnswers(run, labels);
-  if (answers.length === 0) {
+  const labelled = labelledAnswers(run, labels);
+  if (labelled.length === 0) {
     throw new Error(
       `${run.run} has no owner-labelled answers with copy to judge in labels.jsonl`,
     );
+  }
+  const rubric = judgeRubricSha();
+  const hasVerdict = (answer: AnswerRecord): boolean => {
+    const result = verdictUnder(run, answer, rubric)?.result;
+    return result === "pass" || result === "fail";
+  };
+  const answers = options.onlyMissing
+    ? labelled.filter((answer) => !hasVerdict(answer))
+    : labelled;
+  if (answers.length === 0) {
+    console.log(
+      `Every labelled answer of ${run.run} already has a verdict from rubric ${rubric}: nothing to judge, no API call made.`,
+    );
+    return;
   }
   const refusal = rescoreRefusal(run, listingChangedSince(run.prompt_commit));
   if (refusal) throw new Error(refusal);
@@ -161,7 +194,6 @@ const main = async () => {
     );
   }
 
-  const rubric = judgeRubricSha();
   const at = new Date().toISOString();
   process.stderr.write(
     `${run.run}: judging ${work.length} labelled answers again with rubric ${rubric}, ${MAX_CONCURRENCY} at a time\n`,
@@ -183,13 +215,7 @@ const main = async () => {
           },
         );
       } catch (error) {
-        judge = {
-          result: "n/a",
-          faithful: "n/a",
-          call_to_action: "n/a",
-          natural_spanish: "n/a",
-          why: `judge call failed: ${describeError(error)}`,
-        };
+        judge = failedJudgeCall(error, describeError);
       }
       done++;
       process.stderr.write(
@@ -232,7 +258,7 @@ const main = async () => {
 
   const before = agreement(labels, [run], run.judge_rubric_sha);
   const after = agreement(labels, [updated], rubric);
-  const failedCalls = rejudged.filter((r) => r.judge.result === "n/a").length;
+  const unjudged = rejudged.filter((r) => r.judge.result === "n/a").length;
   console.log(`\n${run.run}, owner-labelled answers`);
   after.rows.forEach((row, index) => {
     const old = before.rows[index];
@@ -240,8 +266,16 @@ const main = async () => {
       `  ${`${row.case} #${row.trial}`.padEnd(32)} owner ${row.owner.padEnd(4)}  judge ${old.judge.padEnd(7)} -> ${row.judge.padEnd(7)} ${row.agree ? "agrees" : "DISAGREES"}`,
     );
   });
+  for (const r of rejudged) {
+    for (const reply of r.judge.rejected ?? []) {
+      console.log(
+        `  ${r.case} #${r.trial}: rejected a judge reply (${reply.problem}): ${JSON.stringify(reply.raw)}`,
+      );
+    }
+  }
+  const calls = rejudged.flatMap((r) => r.calls);
   console.log(
-    `\n  judge calls ${rejudged.flatMap((r) => r.calls).length}, failed ${failedCalls}, cost $${callsCost(rejudged.flatMap((r) => r.calls)).toFixed(2)} at list prices`,
+    `\n  judge calls ${calls.length}, answers left without a verdict ${unjudged}, cost $${callsCost(calls).toFixed(2)} at list prices`,
   );
   console.log(`\nWrote ${file}\nWrote ${report}`);
   console.log(

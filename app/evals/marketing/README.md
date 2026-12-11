@@ -98,6 +98,14 @@ and the run's own grades stay as they were.
 `report.md` then shows the agreement of every rubric that judged the labels.
 Like `rescore`, it refuses when `lib/properties.ts` changed since the run, and
 it needs `judge.ts` and `cases.jsonl` committed.
+With `--only-missing` it judges only the labelled answers that have no valid
+verdict from the current rubric yet, such as one whose judge call failed; the
+others keep their earlier verdicts.
+
+When a judge reply is not a valid verdict, the judge is asked once more with
+the problem quoted back.
+Every rejected reply is kept, truncated, in the answer's judge grade under
+`rejected`, so a failure can be read without paying for the call again.
 A rubric revised after seeing these labels may fit them too well, so its
 figure is optimistic until answers labelled after the change confirm it.
 

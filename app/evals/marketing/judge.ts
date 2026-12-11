@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { GenerateTextArgs } from "@/lib/llm";
-import { stripFences } from "@/lib/marketing/schema";
+import { formatIssues, stripFences } from "@/lib/marketing/schema";
 import { CHANNEL_RULES, type Channel } from "@/lib/marketing/generate";
 import type { MarketingCopy } from "@/lib/marketing/schema";
 import type { Grade } from "@/lib/marketing/eval-checks";
@@ -85,8 +85,19 @@ const verdictSchema = z.object({
   faithful: z.enum(["pass", "fail"]),
   call_to_action: z.enum(["pass", "fail", "n/a"]),
   natural_spanish: z.enum(["pass", "fail", "n/a"]),
-  reason: z.string().min(1),
+  // The reason only explains the grades, so an empty one does not void them.
+  reason: z.string(),
 });
+
+/** How many characters of a rejected judge reply a results file keeps. */
+export const RAW_KEEP_CHARS = 500;
+
+/** A judge reply that was not a valid verdict, and why. */
+export interface RejectedReply {
+  problem: string;
+  /** The reply verbatim, truncated to RAW_KEEP_CHARS. */
+  raw: string;
+}
 
 export interface JudgeGrade {
   /** pass only when faithful passes and nothing else fails. */
@@ -96,48 +107,87 @@ export interface JudgeGrade {
   call_to_action?: Grade;
   natural_spanish: Grade;
   why: string;
+  /** Replies the judge gave that were not valid verdicts, oldest first. */
+  rejected?: RejectedReply[];
 }
 
-/** Parses one judge answer, or returns null when it is not a valid verdict. */
+export type JudgeReading =
+  | { ok: true; grade: JudgeGrade }
+  | { ok: false; problem: string };
+
+/** Parses one judge reply into a grade, or says why it is not a verdict. */
 export const readJudgeAnswer = (
   raw: string,
   channels: Channel[],
-): JudgeGrade | null => {
+): JudgeReading => {
   let json: unknown;
   try {
     json = JSON.parse(stripFences(raw));
   } catch {
-    return null;
+    return { ok: false, problem: "the response was not valid JSON" };
   }
   const parsed = verdictSchema.safeParse(json);
-  if (!parsed.success) return null;
+  if (!parsed.success) {
+    return { ok: false, problem: formatIssues(parsed.error) };
+  }
 
   const { faithful, call_to_action, reason } = parsed.data;
   // Only a WhatsApp message has Spanish to grade, whatever the judge said.
   const natural_spanish = channels.includes("whatsapp")
     ? parsed.data.natural_spanish
     : "n/a";
+  const why = reason.replace(/\s+/g, " ").trim().slice(0, 300);
   return {
-    result:
-      faithful === "pass" &&
-      call_to_action !== "fail" &&
-      natural_spanish !== "fail"
-        ? "pass"
-        : "fail",
-    faithful,
-    call_to_action,
-    natural_spanish,
-    why: reason.replace(/\s+/g, " ").trim().slice(0, 300),
+    ok: true,
+    grade: {
+      result:
+        faithful === "pass" &&
+        call_to_action !== "fail" &&
+        natural_spanish !== "fail"
+          ? "pass"
+          : "fail",
+      faithful,
+      call_to_action,
+      natural_spanish,
+      why: why === "" ? "(the judge gave no reason)" : why,
+    },
   };
 };
+
+/** The second judge prompt, quoting the first reply's problem back. */
+export const buildJudgeRetryPrompt = (
+  prompt: string,
+  problem: string,
+): string =>
+  [
+    prompt,
+    "",
+    "Your previous answer was not a valid verdict:",
+    problem,
+    "",
+    "Return the corrected JSON object, with all four keys.",
+  ].join("\n");
+
+/** The judge gave no valid verdict; `rejected` holds every reply it gave. */
+export class JudgeError extends Error {
+  readonly rejected: RejectedReply[];
+
+  constructor(rejected: RejectedReply[]) {
+    super("the judge did not return a valid verdict twice");
+    this.name = "JudgeError";
+    this.rejected = rejected;
+  }
+}
 
 export interface JudgeOptions {
   generate: (args: GenerateTextArgs) => Promise<string>;
 }
 
 /**
- * Grades one answer. Asks once more if the verdict is not valid JSON; after
- * that it throws, rather than guess a grade.
+ * Grades one answer. If the reply is not a valid verdict, asks once more,
+ * quoting the problem back; after that it throws a JudgeError, rather than
+ * guess a grade. Every rejected reply is kept, so a failure can be read
+ * without paying for the call again.
  */
 export const judgeCopy = async (
   property: Property,
@@ -147,12 +197,41 @@ export const judgeCopy = async (
   { generate }: JudgeOptions,
 ): Promise<JudgeGrade> => {
   const prompt = buildJudgePrompt(property, notes, channels, copy);
+  const rejected: RejectedReply[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const verdict = readJudgeAnswer(
-      await generate({ system: JUDGE_SYSTEM, prompt }),
-      channels,
-    );
-    if (verdict) return verdict;
+    const raw = await generate({
+      system: JUDGE_SYSTEM,
+      prompt:
+        attempt === 1
+          ? prompt
+          : buildJudgeRetryPrompt(prompt, rejected[0].problem),
+    });
+    const reading = readJudgeAnswer(raw, channels);
+    if (reading.ok) {
+      return rejected.length === 0
+        ? reading.grade
+        : { ...reading.grade, rejected };
+    }
+    rejected.push({
+      problem: reading.problem,
+      raw: raw.slice(0, RAW_KEEP_CHARS),
+    });
   }
-  throw new Error("the judge did not return a valid verdict twice");
+  throw new JudgeError(rejected);
 };
+
+/**
+ * The grade recorded when the judge could not grade an answer: its call
+ * failed, or it gave no valid verdict twice.
+ */
+export const failedJudgeCall = (
+  error: unknown,
+  describe: (error: unknown) => string,
+): JudgeGrade => ({
+  result: "n/a",
+  faithful: "n/a",
+  call_to_action: "n/a",
+  natural_spanish: "n/a",
+  why: `judge call failed: ${describe(error)}`,
+  ...(error instanceof JudgeError ? { rejected: error.rejected } : {}),
+});

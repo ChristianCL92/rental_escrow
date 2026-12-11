@@ -538,7 +538,7 @@ export const withRejudge = (run: RunResults, rejudge: Rejudge): RunResults => ({
  * The verdict of rubric `rubric` on one saved answer: the latest re-judge
  * with that rubric, else the run's own verdict when the run used it.
  */
-const verdictUnder = (
+export const verdictUnder = (
   run: RunResults,
   answer: AnswerRecord,
   rubric: string,
@@ -605,8 +605,14 @@ export interface RubricCalibration extends Agreement {
   rubric_sha: string;
   /** The runs that were judged with this rubric when they ran. */
   runs: string[];
-  /** The latest re-judge the verdicts came from; null for the runs' own. */
-  rejudge: { at: string; note: string; calls: number; cost_usd: number } | null;
+  /** The re-judges the verdicts came from, together; null for the runs' own. */
+  rejudge: {
+    /** The days they ran, oldest first. */
+    dates: string[];
+    notes: string[];
+    calls: number;
+    cost_usd: number;
+  } | null;
 }
 
 /**
@@ -642,8 +648,10 @@ export const calibrations = (
         .flatMap((run) => run.rejudged ?? [])
         .filter((rejudge) => rejudge.judge_rubric_sha === rubric)
         .sort((a, b) => a.at.localeCompare(b.at));
-      const latest = rejudges.at(-1);
-      const calls = latest?.answers.flatMap((answer) => answer.calls) ?? [];
+      const calls = rejudges.flatMap((rejudge) =>
+        rejudge.answers.flatMap((answer) => answer.calls),
+      );
+      const unique = (values: string[]) => [...new Set(values)];
       return {
         ...agreement(graded, runs, rubric),
         rubric_sha: rubric,
@@ -651,14 +659,17 @@ export const calibrations = (
           .filter((run) => run.judge_rubric_sha === rubric)
           .sort((a, b) => a.started_at.localeCompare(b.started_at))
           .map((run) => run.run),
-        rejudge: latest
-          ? {
-              at: latest.at,
-              note: latest.note,
-              calls: calls.length,
-              cost_usd: round(callsCost(calls), 4),
-            }
-          : null,
+        rejudge:
+          rejudges.length > 0
+            ? {
+                dates: unique(
+                  rejudges.map((rejudge) => rejudge.at.slice(0, 10)),
+                ),
+                notes: unique(rejudges.map((rejudge) => rejudge.note)),
+                calls: calls.length,
+                cost_usd: round(callsCost(calls), 4),
+              }
+            : null,
       };
     });
 };
@@ -775,7 +786,7 @@ const calibrationSection = (
   );
   for (const c of checked) {
     const source = c.rejudge
-      ? `re-judged on ${c.rejudge.at.slice(0, 10)}, ${plural(c.rejudge.calls, "judge call")}, ${money(c.rejudge.cost_usd)}: ${oneLine(c.rejudge.note)}`
+      ? `re-judged on ${c.rejudge.dates.join(", ")}, ${plural(c.rejudge.calls, "judge call")}, ${money(c.rejudge.cost_usd)}: ${c.rejudge.notes.map(oneLine).join(" Then: ")}`
       : "as judged in the run";
     lines.push(
       `| ${short(c.rubric_sha, run)} | ${c.runs.length === 0 ? "none" : c.runs.join(", ")} | ${source} | ${c.agree} of ${c.graded} |`,

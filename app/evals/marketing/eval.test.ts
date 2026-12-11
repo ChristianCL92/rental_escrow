@@ -1,9 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { getPropertyById } from "../../lib/properties";
+import type { Channel } from "../../lib/marketing/generate";
 import {
   buildJudgePrompt,
+  failedJudgeCall,
   JUDGE_RUBRIC,
   judgeCopy,
+  JudgeError,
+  RAW_KEEP_CHARS,
   readJudgeAnswer,
 } from "./judge";
 import {
@@ -28,36 +32,43 @@ const cave = getPropertyById("apartment-cave")!;
 
 const verdict = (fields: Record<string, string>) => JSON.stringify(fields);
 
+/** The grade in a judge reply, failing the test when it is not a verdict. */
+const gradeOf = (raw: string, channels: Channel[]) => {
+  const reading = readJudgeAnswer(raw, channels);
+  if (!reading.ok) throw new Error(reading.problem);
+  return reading.grade;
+};
+
+/** Why a judge reply is not a verdict, failing the test when it is one. */
+const problemOf = (raw: string, channels: Channel[]): string => {
+  const reading = readJudgeAnswer(raw, channels);
+  if (reading.ok) throw new Error("expected a rejected reply");
+  return reading.problem;
+};
+
+const fullVerdict = (overrides: Record<string, string> = {}) =>
+  verdict({
+    faithful: "pass",
+    call_to_action: "n/a",
+    natural_spanish: "pass",
+    reason: "ok",
+    ...overrides,
+  });
+
 describe("readJudgeAnswer", () => {
   it("passes only when faithful passes and the Spanish does not fail", () => {
+    expect(gradeOf(fullVerdict(), ["whatsapp"]).result).toBe("pass");
     expect(
-      readJudgeAnswer(
-        verdict({
-          faithful: "pass",
-          call_to_action: "n/a",
-          natural_spanish: "pass",
-          reason: "ok",
-        }),
+      gradeOf(
+        fullVerdict({ call_to_action: "pass", natural_spanish: "fail" }),
         ["whatsapp"],
-      )?.result,
-    ).toBe("pass");
-    expect(
-      readJudgeAnswer(
-        verdict({
-          faithful: "pass",
-          call_to_action: "pass",
-          natural_spanish: "fail",
-          reason: "stiff",
-        }),
-        ["whatsapp"],
-      )?.result,
+      ).result,
     ).toBe("fail");
     expect(
-      readJudgeAnswer(
+      gradeOf(
         "```json\n" +
-          verdict({
+          fullVerdict({
             faithful: "fail",
-            call_to_action: "n/a",
             natural_spanish: "n/a",
             reason: "jacuzzi",
           }) +
@@ -74,11 +85,9 @@ describe("readJudgeAnswer", () => {
   });
 
   it("fails copy that skips the call to action the notes ask for", () => {
-    const grade = readJudgeAnswer(
-      verdict({
-        faithful: "pass",
+    const grade = gradeOf(
+      fullVerdict({
         call_to_action: "fail",
-        natural_spanish: "pass",
         reason: "asks to book instead of checking the dates on the website",
       }),
       ["whatsapp"],
@@ -87,33 +96,40 @@ describe("readJudgeAnswer", () => {
   });
 
   it("ignores a Spanish grade when there is no WhatsApp message", () => {
-    const grade = readJudgeAnswer(
-      verdict({
-        faithful: "pass",
-        call_to_action: "n/a",
-        natural_spanish: "fail",
-        reason: "x",
-      }),
-      ["instagram"],
-    );
-    expect(grade?.natural_spanish).toBe("n/a");
-    expect(grade?.result).toBe("pass");
+    const grade = gradeOf(fullVerdict({ natural_spanish: "fail" }), [
+      "instagram",
+    ]);
+    expect(grade.natural_spanish).toBe("n/a");
+    expect(grade.result).toBe("pass");
   });
 
-  it("rejects anything that is not a verdict", () => {
-    expect(readJudgeAnswer("Looks good to me!", ["instagram"])).toBeNull();
+  it("keeps the grades of a verdict with an empty reason", () => {
+    // The likely shape of the two 32-token replies that voided r01-wa-long's
+    // re-judge on 2026-12-11: every grade present, the reason left empty.
+    const grade = gradeOf(fullVerdict({ call_to_action: "fail", reason: "" }), [
+      "whatsapp",
+    ]);
+    expect(grade).toMatchObject({
+      result: "fail",
+      call_to_action: "fail",
+      why: "(the judge gave no reason)",
+    });
+  });
+
+  it("says why a reply is not a verdict", () => {
+    expect(problemOf("Looks good to me!", ["instagram"])).toBe(
+      "the response was not valid JSON",
+    );
     expect(
-      readJudgeAnswer(verdict({ faithful: "maybe", reason: "x" }), [
-        "instagram",
-      ]),
-    ).toBeNull();
+      problemOf(fullVerdict({ faithful: "maybe" }), ["instagram"]),
+    ).toContain("faithful");
     // A verdict without the call to action grade is not a complete verdict.
     expect(
-      readJudgeAnswer(
+      problemOf(
         verdict({ faithful: "pass", natural_spanish: "pass", reason: "x" }),
         ["whatsapp"],
       ),
-    ).toBeNull();
+    ).toContain("call_to_action");
   });
 });
 
@@ -150,24 +166,71 @@ describe("JUDGE_RUBRIC", () => {
 });
 
 describe("judgeCopy", () => {
-  it("asks again once, then gives up with an error", async () => {
-    let calls = 0;
-    const grading = judgeCopy(
+  const judge = (replies: string[], prompts: string[]) =>
+    judgeCopy(
       cave,
       "",
       ["instagram"],
       { instagram_caption: "x" },
       {
-        generate: async () => {
-          calls++;
-          return "no JSON here";
+        generate: async ({ prompt }) => {
+          prompts.push(prompt);
+          return replies[prompts.length - 1];
         },
       },
     );
-    await expect(grading).rejects.toThrow(
-      "the judge did not return a valid verdict twice",
+
+  it("asks again with the problem quoted, and keeps the rejected reply", async () => {
+    const prompts: string[] = [];
+    const grade = await judge(
+      [verdict({ faithful: "pass", reason: "short" }), fullVerdict()],
+      prompts,
     );
-    expect(calls).toBe(2);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1].startsWith(prompts[0])).toBe(true);
+    expect(prompts[1]).toContain(
+      "Your previous answer was not a valid verdict:",
+    );
+    expect(prompts[1]).toContain("call_to_action");
+    expect(grade.result).toBe("pass");
+    expect(grade.rejected).toEqual([
+      {
+        problem: expect.stringContaining("call_to_action"),
+        raw: verdict({ faithful: "pass", reason: "short" }),
+      },
+    ]);
+  });
+
+  it("gives up after two rejected replies and keeps both, truncated", async () => {
+    const long = `no JSON here ${"x".repeat(RAW_KEEP_CHARS)}`;
+    const prompts: string[] = [];
+    let error: unknown;
+    try {
+      await judge(["no JSON here", long], prompts);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(prompts).toHaveLength(2);
+    expect(error).toBeInstanceOf(JudgeError);
+    const rejected = (error as JudgeError).rejected;
+    expect(rejected.map((reply) => reply.raw)).toEqual([
+      "no JSON here",
+      long.slice(0, RAW_KEEP_CHARS),
+    ]);
+
+    // The failed grade a results file records carries both replies.
+    const grade = failedJudgeCall(error, (e) => String(e));
+    expect(grade).toMatchObject({
+      result: "n/a",
+      why: "judge call failed: JudgeError: the judge did not return a valid verdict twice",
+    });
+    expect(grade.rejected).toEqual(rejected);
+  });
+
+  it("records a failed call that never got a reply without replies", () => {
+    const grade = failedJudgeCall(new Error("timeout"), (e) => String(e));
+    expect(grade.result).toBe("n/a");
+    expect(grade.rejected).toBeUndefined();
   });
 });
 
@@ -517,6 +580,21 @@ describe("re-judging the owner-labelled answers", () => {
     });
   });
 
+  it("adds up every re-judge of a rubric in the report", () => {
+    const retried = withRejudge(
+      updated,
+      rejudge("2026-12-13T10:00:00.000Z", "new", { c3: "fail" }),
+    );
+    const [, fresh] = calibrations(own, [retried]);
+    expect(fresh).toMatchObject({ agree: 3, graded: 3 });
+    expect(fresh.rejudge).toEqual({
+      dates: ["2026-12-12", "2026-12-13"],
+      notes: ["rubric: sierra, call to action; birds notes fixed."],
+      calls: 3,
+      cost_usd: 0.0135,
+    });
+  });
+
   it("uses the latest re-judge of a rubric", () => {
     const again = withRejudge(
       updated,
@@ -542,7 +620,7 @@ describe("re-judging the owner-labelled answers", () => {
     expect(checked[1]).toMatchObject({
       runs: ["rubric-v2"],
       agree: 2,
-      rejudge: { at: "2026-12-12T10:00:00.000Z", calls: 2, cost_usd: 0.009 },
+      rejudge: { dates: ["2026-12-12"], calls: 2, cost_usd: 0.009 },
     });
   });
 
