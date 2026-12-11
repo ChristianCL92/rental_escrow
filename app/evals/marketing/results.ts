@@ -542,27 +542,19 @@ const verdictUnder = (
   run: RunResults,
   answer: AnswerRecord,
   rubric: string,
-): { judge: JudgeGrade; rejudge: Rejudge | null } | null => {
-  const rejudge = (run.rejudged ?? [])
-    .filter((candidate) => candidate.judge_rubric_sha === rubric)
-    .reverse()
-    .find((candidate) =>
-      candidate.answers.some(
-        (rejudged) =>
-          rejudged.case === answer.case && rejudged.trial === answer.trial,
-      ),
-    );
-  if (rejudge) {
-    const rejudged = rejudge.answers.find(
+): JudgeGrade | null => {
+  const rejudged = (run.rejudged ?? [])
+    .filter((rejudge) => rejudge.judge_rubric_sha === rubric)
+    .flatMap((rejudge) => rejudge.answers)
+    .filter(
       (candidate) =>
         candidate.case === answer.case && candidate.trial === answer.trial,
-    )!;
-    return { judge: rejudged.judge, rejudge };
-  }
-  if (run.judge_rubric_sha === rubric && answer.grades) {
-    return { judge: answer.grades.judge, rejudge: null };
-  }
-  return null;
+    )
+    .at(-1);
+  if (rejudged) return rejudged.judge;
+  return run.judge_rubric_sha === rubric && answer.grades
+    ? answer.grades.judge
+    : null;
 };
 
 /**
@@ -584,8 +576,7 @@ export const agreement = (
       (candidate) =>
         candidate.case === label.case && candidate.trial === label.trial,
     );
-    const judge =
-      run && answer ? verdictUnder(run, answer, rubric)?.judge : undefined;
+    const judge = run && answer ? verdictUnder(run, answer, rubric) : null;
     rows.push({
       run: label.run,
       case: label.case,
