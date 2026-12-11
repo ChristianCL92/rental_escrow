@@ -17,7 +17,7 @@
  * valid JSON), on the ANTHROPIC_API_KEY in app/.env.local.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { EFFORT, MODEL } from "@/lib/llm";
 import { getPropertyById } from "@/lib/properties";
@@ -114,9 +114,13 @@ const main = async () => {
     return;
   }
 
-  const run = JSON.parse(
-    readFileSync(join(RESULTS_DIR, `${options.run}.json`), "utf8"),
-  ) as RunResults;
+  const runFile = join(RESULTS_DIR, `${options.run}.json`);
+  if (!existsSync(runFile)) {
+    throw new Error(
+      `no committed run ${options.run} in evals/marketing/results/\n${USAGE}`,
+    );
+  }
+  const run = JSON.parse(readFileSync(runFile, "utf8")) as RunResults;
   const labels = loadLabels().filter((label) => label.run === run.run);
   const answers = labelledAnswers(run, labels);
   if (answers.length === 0) {
