@@ -987,6 +987,25 @@ describe("rescoreRefusal", () => {
 });
 
 describe("re-judging twice into the same --out folder", () => {
+  it("refuses an --out copy that lacks a record the committed copy has", () => {
+    const committed = loadRuns().find(
+      (candidate) => candidate.run === "2026-12-08-baseline",
+    )!;
+    expect(committed.rejudged?.length).toBeGreaterThan(0);
+    const out = mkdtempSync(join(tmpdir(), "rejudge-out-"));
+    try {
+      const stale = writeRun(
+        { ...committed, rejudged: committed.rejudged!.slice(0, -1) },
+        out,
+      );
+      expect(() => loadRuns(out)).toThrow(
+        `${stale} lacks re-grades or re-judges that`,
+      );
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+
   it("starts round 2 from round 1's file and keeps its verdicts", () => {
     const committed = loadRuns().find(
       (candidate) => candidate.run === "2026-12-08-baseline",

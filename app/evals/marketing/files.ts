@@ -79,23 +79,43 @@ export const loadLabels = (): LabelRow[] => {
   });
 };
 
+/** Whether `later` holds every record of `earlier`, in order, and maybe more. */
+const extendsRecords = (earlier: unknown[] = [], later: unknown[] = []) =>
+  earlier.length <= later.length &&
+  earlier.every(
+    (record, index) => JSON.stringify(record) === JSON.stringify(later[index]),
+  );
+
 /**
  * Every run in the committed results/ folder plus any extra folders (a run's
  * --out folder), once each. A run in an extra folder replaces the committed
- * copy of the same run, since it is the later version.
+ * copy of the same run when it is a later version of it: it keeps every
+ * re-grade and re-judge the committed copy has. Otherwise it is stale, and
+ * this throws rather than drop those records.
  */
 export const loadRuns = (...extraDirs: string[]): RunResults[] => {
-  const runs = new Map<string, RunResults>();
+  const runs = new Map<string, { run: RunResults; file: string }>();
   for (const dir of [RESULTS_DIR, ...extraDirs]) {
     if (!existsSync(dir)) continue;
     for (const name of readdirSync(dir).filter((n) => n.endsWith(".json"))) {
-      const run = JSON.parse(
-        readFileSync(join(dir, name), "utf8"),
-      ) as RunResults;
-      runs.set(run.run, run);
+      const file = join(dir, name);
+      const run = JSON.parse(readFileSync(file, "utf8")) as RunResults;
+      const known = runs.get(run.run);
+      if (
+        known &&
+        !(
+          extendsRecords(known.run.rescored, run.rescored) &&
+          extendsRecords(known.run.rejudged, run.rejudged)
+        )
+      ) {
+        throw new Error(
+          `${file} lacks re-grades or re-judges that ${known.file} has: delete it, or copy ${known.file} over it, and run again`,
+        );
+      }
+      runs.set(run.run, { run, file });
     }
   }
-  return [...runs.values()];
+  return [...runs.values()].map(({ run }) => run);
 };
 
 export const writeRun = (run: RunResults, dir = RESULTS_DIR): string => {
