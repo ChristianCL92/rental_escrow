@@ -8,8 +8,9 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { JUDGE_RUBRIC, JUDGE_SYSTEM } from "./judge";
 import {
-  agreement,
+  calibrations,
   caseSchema,
   labelSchema,
   previousComparable,
@@ -30,6 +31,9 @@ export const REPORT_FILE = join(EVAL_DIR, "report.md");
 
 export const sha = (text: string): string =>
   createHash("sha256").update(text).digest("hex").slice(0, 12);
+
+/** Names the judge's system prompt and rubric as they are now. */
+export const judgeRubricSha = (): string => sha(JUDGE_SYSTEM + JUDGE_RUBRIC);
 
 const jsonLines = (text: string): { line: number; value: unknown }[] =>
   text
@@ -106,7 +110,7 @@ export const writeReport = (
   file = REPORT_FILE,
 ): string => {
   const previous = previousComparable(run, all);
-  const calibration = agreement(loadLabels(), all);
+  const calibration = calibrations(loadLabels(), all);
   writeFileSync(file, renderReport(run, previous, calibration));
   return file;
 };

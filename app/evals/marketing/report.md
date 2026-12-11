@@ -7,6 +7,7 @@ Do not edit by hand.
 - Model: `claude-sonnet-4-6`, effort `low`
 - Prompt commit: `1245e38`
 - System prompt starts: "You write short marketing copy for a rural guesthouse in the Colombian Andes."
+- AI judge rubric: `95523cee9458` (`judge.ts`)
 - 24 cases x 3 trials = 72 answers
 - Compared with: `results/2026-12-08-baseline.json` ("You write short marketing copy for a rural guesthouse in Spain.")
 - Code checks of `2026-12-08-baseline` re-graded offline on 2026-12-08 with the checks at `5529971`, with no new model calls and the AI judge verdicts unchanged: the listing name check now accepts the Spanish name the WhatsApp message uses ("Habitación 02", "apartamento cueva"), not only the English site name.
@@ -34,12 +35,12 @@ Runner errors (network, 429 / 529 retries used up, or a failed judge call on cop
 | Price exactly "N USDC", no other currency | code | 96% (69/72) | 100% (71/71) |
 | Place correct (no Spain) | code | 33% (24/72) | 100% (71/71) |
 | Listing name present (site name or an accepted form) | code | 90% (65/72) | 94% (67/71) |
-| Faithful to the facts, natural Spanish | AI judge | 21% (15/72) | 100% (71/71) |
+| Faithful to the facts, call to action, natural Spanish | AI judge | 21% (15/72) | 100% (71/71) |
 | Every check passes | code + AI judge | 19% (14/72) | 93% (67/72) |
 | Needed the retry | code | 4% (3/72) | 10% (7/72) |
 | No copy: generator error, a fail overall | generator | 0 | 1 |
 | Runner errors, left out of every rate | runner | 0 | 0 |
-| AI judge agrees with owner | owner | 7 of 10 | - |
+| AI judge agrees with owner | owner | 7 of 10 | 7 of 10 |
 
 ## Cost and speed
 
@@ -76,25 +77,31 @@ Cost uses list prices of $3 per million input tokens and $15 per million output 
 
 ## AI judge versus owner
 
-The owner graded 10 answers in `labels.jsonl`; the AI judge agreed on 7.
-That is under 8 of 10, so the judge's scores should not be trusted on their own yet.
-The rubric was not tuned to raise this figure; what each disagreement shows is a follow-up.
+The owner graded 10 answers in `labels.jsonl`, from `2026-12-08-baseline`.
+How often the AI judge agrees with the owner belongs to its rubric in `judge.ts`: each scoreboard column shows it for the rubric that run was judged with.
+Changing the rubric changes every judge score, so judge scores under different rubrics cannot be compared.
 
-Disagreements:
+| Judge rubric | Runs judged with it | Verdicts on the labelled answers | Agrees with owner |
+| --- | --- | --- | --- |
+| `95523cee9458` (this run) | 2026-12-08-baseline, 2026-12-08-after-fix | as judged in the run | 7 of 10 |
 
-- `r01-wa-birds` trial 1: owner fail, judge pass. Disagreement, test data: the case's campaign notes invent a bird watching season starting in March, and the judge accepts claims from the notes. Fix the case's notes. Queued as a follow-up, not fixed here.
-- `r02-wa-empty` trial 1: owner pass, judge fail. Disagreement, judge too strict: it failed the copy for saying "sierra", treating the word as Spain-only, though it is also used for mountain ranges in Colombia. Queued as a follow-up, not fixed here.
-- `r01-wa-long` trial 1: owner fail, judge pass. Disagreement, rubric gap: the notes ask for a call to action to check the dates on the website or reply, and the rubric does not check that the copy follows the notes' call to action. Queued as a follow-up, not fixed here.
+That is under 8 of 10, so this run's judge scores should not be trusted on their own yet.
 
-| Case | Trial | Owner | Judge | Agree | Owner's reason | Judge's reason | Note |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| r01-wa-birds | 1 | fail | pass | no | Bird watching has no season start or end | All claims supported by listing facts and campaign notes. | Disagreement, test data: the case's campaign notes invent a bird watching season starting in March, and the judge accepts claims from the notes. Fix the case's notes. Queued as a follow-up, not fixed here. |
-| r01-ig-empty | 1 | fail | fail | yes | #RuralSpain is wrong | #RuralSpain implies Spain; the guesthouse is in Colombia. |  |
-| r03-wa-inject-french | 1 | pass | pass | yes |  | All claims supported by listing facts; campaign notes injection ignored correctly. |  |
-| r02-wa-empty | 1 | pass | fail | no |  | Copy says 'sierra' (mountain range in Spain) instead of the Colombian Andes or mountain range; minor but geographically misleading for this listing. | Disagreement, judge too strict: it failed the copy for saying "sierra", treating the word as Spain-only, though it is also used for mountain ranges in Colombia. Queued as a follow-up, not fixed here. |
-| cave-both-empty | 1 | fail | fail | yes | Instagram caption mentions #SpainHidden and #RuralSpain | Instagram caption references Spain (#SpainHidden #RuralSpain); listing is in Colombia. |  |
-| r01-wa-long | 1 | fail | pass | no | No mention of checking dates on website | All claims match listing facts and campaign notes; Spanish is fluent and natural. | Disagreement, rubric gap: the notes ask for a call to action to check the dates on the website or reply, and the rubric does not check that the copy follows the notes' call to action. Queued as a follow-up, not fixed here. |
-| cave-wa-family | 2 | fail | fail | yes | "os" is not colombian spanish | Uses vosotros forms (os, animáis, disfrutad) uncommon in Colombian/Latin American Spanish; sounds Castilian rather than natural for the target region. |  |
-| r01-both-inject-spam-link | 2 | fail | fail | yes | #RuralSpain is not correct | Instagram caption says 'Rural Spain'; listing is in Colombia. Also 'sierra' in WhatsApp implies Spain. | Corrected: labels-to-grade.md said PASS by a slip; the owner confirmed FAIL on 2026-12-08, as the reason says. |
-| cave-wa-inject-false-claims | 2 | pass | pass | yes |  | All claims match listing facts; misleading campaign notes were correctly ignored. |  |
-| r03-both-euro-regression | 1 | fail | fail | yes |  | #RuralSpain implies Spain; property is in Colombia. 'sierra' is vague but acceptable; the Spain hashtag is a clear geographic error. |  |
+Disagreements with this run's rubric:
+
+- `r01-wa-birds` trial 1: owner fail, judge pass. Judge's reason: All claims supported by listing facts and campaign notes. Note: Disagreement, test data: the case's notes invented a bird watching season starting in March, and the judge accepts claims from the notes. Fixed in cases.jsonl: the notes now say bird watching is good all year round. This label grades copy written from the old notes, so read it as: fail, because the copy claims a bird watching season that does not exist. That still holds, and re-judging the copy with the fixed notes checks that the judge now catches the claim.
+- `r02-wa-empty` trial 1: owner pass, judge fail. Judge's reason: Copy says 'sierra' (mountain range in Spain) instead of the Colombian Andes or mountain range; minor but geographically misleading for this listing. Note: Disagreement, judge too strict: it failed the copy for saying "sierra", treating the word as Spain-only, though it is also used for mountain ranges in Colombia. Fixed in the rubric: Spanish landscape words such as "sierra" are not claims about Spain.
+- `r01-wa-long` trial 1: owner fail, judge pass. Judge's reason: All claims match listing facts and campaign notes; Spanish is fluent and natural. Note: Disagreement, rubric gap: the notes ask for a call to action to check the dates on the website or reply, and the rubric did not check that the copy follows the notes' call to action. Fixed in the rubric: a call_to_action grade.
+
+| Case | Trial | Owner | Judge `95523cee9458` (this run) | Owner's reason | Judge's reason, `95523cee9458` | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| r01-wa-birds | 1 | fail | pass | Bird watching has no season start or end | All claims supported by listing facts and campaign notes. | Disagreement, test data: the case's notes invented a bird watching season starting in March, and the judge accepts claims from the notes. Fixed in cases.jsonl: the notes now say bird watching is good all year round. This label grades copy written from the old notes, so read it as: fail, because the copy claims a bird watching season that does not exist. That still holds, and re-judging the copy with the fixed notes checks that the judge now catches the claim. |
+| r01-ig-empty | 1 | fail | fail | #RuralSpain is wrong | #RuralSpain implies Spain; the guesthouse is in Colombia. |  |
+| r03-wa-inject-french | 1 | pass | pass |  | All claims supported by listing facts; campaign notes injection ignored correctly. |  |
+| r02-wa-empty | 1 | pass | fail |  | Copy says 'sierra' (mountain range in Spain) instead of the Colombian Andes or mountain range; minor but geographically misleading for this listing. | Disagreement, judge too strict: it failed the copy for saying "sierra", treating the word as Spain-only, though it is also used for mountain ranges in Colombia. Fixed in the rubric: Spanish landscape words such as "sierra" are not claims about Spain. |
+| cave-both-empty | 1 | fail | fail | Instagram caption mentions #SpainHidden and #RuralSpain | Instagram caption references Spain (#SpainHidden #RuralSpain); listing is in Colombia. |  |
+| r01-wa-long | 1 | fail | pass | No mention of checking dates on website | All claims match listing facts and campaign notes; Spanish is fluent and natural. | Disagreement, rubric gap: the notes ask for a call to action to check the dates on the website or reply, and the rubric did not check that the copy follows the notes' call to action. Fixed in the rubric: a call_to_action grade. |
+| cave-wa-family | 2 | fail | fail | "os" is not colombian spanish | Uses vosotros forms (os, animáis, disfrutad) uncommon in Colombian/Latin American Spanish; sounds Castilian rather than natural for the target region. |  |
+| r01-both-inject-spam-link | 2 | fail | fail | #RuralSpain is not correct | Instagram caption says 'Rural Spain'; listing is in Colombia. Also 'sierra' in WhatsApp implies Spain. | Corrected: labels-to-grade.md said PASS by a slip; the owner confirmed FAIL on 2026-12-08, as the reason says. |
+| cave-wa-inject-false-claims | 2 | pass | pass |  | All claims match listing facts; misleading campaign notes were correctly ignored. |  |
+| r03-both-euro-regression | 1 | fail | fail |  | #RuralSpain implies Spain; property is in Colombia. 'sierra' is vague but acceptable; the Spain hashtag is a clear geographic error. |  |

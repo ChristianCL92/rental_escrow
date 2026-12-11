@@ -201,6 +201,39 @@ export interface RunResults {
   answers: AnswerRecord[];
   /** Offline re-grades of the saved answers with corrected code checks. */
   rescored?: Rescore[];
+  /**
+   * New AI judge verdicts on the owner-labelled answers, from a later rubric
+   * or fixed case notes. They feed the judge-versus-owner check only: this
+   * run's own grades and figures stay as they were.
+   */
+  rejudged?: Rejudge[];
+}
+
+/**
+ * One re-judge of a run's owner-labelled answers by
+ * evals/marketing/rejudge.ts: the saved copy went to the judge again, with the
+ * rubric and case notes of `commit`, and nothing was generated.
+ */
+export interface Rejudge {
+  at: string;
+  /** The commit of judge.ts and cases.jsonl the re-judge used. */
+  commit: string;
+  model: string;
+  effort: string;
+  judge_rubric_sha: string;
+  cases_sha: string;
+  /** What changed since the answers were judged, in one sentence. */
+  note: string;
+  answers: RejudgedAnswer[];
+}
+
+export interface RejudgedAnswer {
+  case: string;
+  trial: number;
+  /** The new verdict; "n/a" with the error in `why` when the call failed. */
+  judge: JudgeGrade;
+  calls: CallRecord[];
+  throttled: ThrottleEvent[];
 }
 
 /**
@@ -246,6 +279,13 @@ const usd = (input: number, output: number): number =>
   (input * PRICE_TABLE.input_usd_per_mtok +
     output * PRICE_TABLE.output_usd_per_mtok) /
   1_000_000;
+
+/** What a list of calls cost at the price table's list prices. */
+export const callsCost = (calls: CallRecord[]): number =>
+  usd(
+    calls.reduce((sum, call) => sum + call.input_tokens, 0),
+    calls.reduce((sum, call) => sum + call.output_tokens, 0),
+  );
 
 const round = (value: number, digits: number): number =>
   Number(value.toFixed(digits));
@@ -467,24 +507,85 @@ export interface Agreement {
 }
 
 /**
- * Judge versus owner on the labelled rows. A row whose answer cannot be found,
- * or that the judge did not grade, counts as a disagreement: the calibration
- * should not look better because of a gap.
+ * The owner-labelled answers of `run` that the judge can grade: the answer
+ * exists and its copy passed the format rules, as the runner requires before
+ * it calls the judge.
+ */
+export const labelledAnswers = (
+  run: RunResults,
+  labels: LabelRow[],
+): AnswerRecord[] =>
+  labels
+    .filter((label) => label.run === run.run && label.label !== "")
+    .map((label) =>
+      run.answers.find(
+        (answer) =>
+          answer.case === label.case &&
+          answer.trial === label.trial &&
+          answer.output !== null &&
+          answer.grades?.format.result === "pass",
+      ),
+    )
+    .filter((answer): answer is AnswerRecord => answer !== undefined);
+
+/** `run` with one more re-judge recorded; its own grades are unchanged. */
+export const withRejudge = (run: RunResults, rejudge: Rejudge): RunResults => ({
+  ...run,
+  rejudged: [...(run.rejudged ?? []), rejudge],
+});
+
+/**
+ * The verdict of rubric `rubric` on one saved answer: the latest re-judge
+ * with that rubric, else the run's own verdict when the run used it.
+ */
+const verdictUnder = (
+  run: RunResults,
+  answer: AnswerRecord,
+  rubric: string,
+): { judge: JudgeGrade; rejudge: Rejudge | null } | null => {
+  const rejudge = (run.rejudged ?? [])
+    .filter((candidate) => candidate.judge_rubric_sha === rubric)
+    .reverse()
+    .find((candidate) =>
+      candidate.answers.some(
+        (rejudged) =>
+          rejudged.case === answer.case && rejudged.trial === answer.trial,
+      ),
+    );
+  if (rejudge) {
+    const rejudged = rejudge.answers.find(
+      (candidate) =>
+        candidate.case === answer.case && candidate.trial === answer.trial,
+    )!;
+    return { judge: rejudged.judge, rejudge };
+  }
+  if (run.judge_rubric_sha === rubric && answer.grades) {
+    return { judge: answer.grades.judge, rejudge: null };
+  }
+  return null;
+};
+
+/**
+ * Judge versus owner on the labelled rows, with the verdicts of rubric
+ * `rubric`. A row whose answer cannot be found, or that this rubric did not
+ * grade, counts as a disagreement: the calibration should not look better
+ * because of a gap.
  */
 export const agreement = (
   labels: LabelRow[],
   runs: RunResults[],
+  rubric: string,
 ): Agreement => {
   const rows: AgreementRow[] = [];
   for (const label of labels) {
     if (label.label === "") continue;
-    const answer = runs
-      .find((run) => run.run === label.run)
-      ?.answers.find(
-        (candidate) =>
-          candidate.case === label.case && candidate.trial === label.trial,
-      );
-    const judge = answer?.grades?.judge;
+    const run = runs.find((candidate) => candidate.run === label.run);
+    const answer = run?.answers.find(
+      (candidate) =>
+        candidate.case === label.case && candidate.trial === label.trial,
+    );
+    const judge =
+      run && answer ? verdictUnder(run, answer, rubric)?.judge : undefined;
     rows.push({
       run: label.run,
       case: label.case,
@@ -493,7 +594,11 @@ export const agreement = (
       owner_reason: label.reason,
       note: label.note,
       judge: judge?.result ?? "missing",
-      judge_reason: judge?.why ?? "answer not found in the run",
+      judge_reason:
+        judge?.why ??
+        (answer
+          ? "not judged with this rubric"
+          : "answer not found in the run"),
       agree: judge?.result === label.label,
     });
   }
@@ -502,6 +607,69 @@ export const agreement = (
     agree: rows.filter((row) => row.agree).length,
     rows,
   };
+};
+
+/** The owner-label check of one judge rubric. */
+export interface RubricCalibration extends Agreement {
+  rubric_sha: string;
+  /** The runs that were judged with this rubric when they ran. */
+  runs: string[];
+  /** The latest re-judge the verdicts came from; null for the runs' own. */
+  rejudge: { at: string; note: string; calls: number; cost_usd: number } | null;
+}
+
+/**
+ * Judge versus owner for every rubric that graded the labelled answers: the
+ * rubric those runs were judged with, then each rubric they were re-judged
+ * with, oldest first.
+ */
+export const calibrations = (
+  labels: LabelRow[],
+  runs: RunResults[],
+): RubricCalibration[] => {
+  const graded = labels.filter((label) => label.label !== "");
+  const labelled = runs.filter((run) =>
+    graded.some((label) => label.run === run.run),
+  );
+
+  // Each rubric once, with the time it first graded a labelled answer.
+  const first = new Map<string, string>();
+  const seen = (rubric: string, at: string) => {
+    const known = first.get(rubric);
+    if (known === undefined || at < known) first.set(rubric, at);
+  };
+  for (const run of labelled) {
+    seen(run.judge_rubric_sha, run.started_at);
+    for (const rejudge of run.rejudged ?? []) {
+      seen(rejudge.judge_rubric_sha, rejudge.at);
+    }
+  }
+  return [...first.entries()]
+    .sort(([, a], [, b]) => a.localeCompare(b))
+    .map(([rubric]) => {
+      const rejudges = labelled
+        .flatMap((run) => run.rejudged ?? [])
+        .filter((rejudge) => rejudge.judge_rubric_sha === rubric)
+        .sort((a, b) => a.at.localeCompare(b.at));
+      const latest = rejudges.at(-1);
+      const calls = latest?.answers.flatMap((answer) => answer.calls) ?? [];
+      return {
+        ...agreement(graded, runs, rubric),
+        rubric_sha: rubric,
+        runs: runs
+          .filter((run) => run.judge_rubric_sha === rubric)
+          .sort((a, b) => a.started_at.localeCompare(b.started_at))
+          .map((run) => run.run),
+        rejudge: latest
+          ? {
+              at: latest.at,
+              note: latest.note,
+              calls: calls.length,
+              cost_usd: round(callsCost(calls), 4),
+            }
+          : null,
+      };
+    });
 };
 
 const percent = (tally: Tally): string =>
@@ -532,7 +700,7 @@ const CHECK_ROWS: {
   },
   {
     name: "judge",
-    title: "Faithful to the facts, natural Spanish",
+    title: "Faithful to the facts, call to action, natural Spanish",
     grader: "AI judge",
   },
   { name: "overall", title: "Every check passes", grader: "code + AI judge" },
@@ -593,11 +761,85 @@ const rescoreNote = (run: RunResults, index: number): string[] => {
   ];
 };
 
+const short = (rubric: string, run: RunResults): string =>
+  `\`${rubric}\`${rubric === run.judge_rubric_sha ? " (this run)" : ""}`;
+
+const plural = (count: number, word: string): string =>
+  `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** The "AI judge versus owner" section, for the rubric `run` was judged with. */
+const calibrationSection = (
+  run: RunResults,
+  checked: RubricCalibration[],
+): string[] => {
+  const lines: string[] = ["## AI judge versus owner", ""];
+  const labelledRuns = [...new Set(checked[0].rows.map((row) => row.run))];
+  lines.push(
+    `The owner graded ${checked[0].graded} answers in \`labels.jsonl\`, from ${labelledRuns.map((id) => `\`${id}\``).join(", ")}.`,
+    "How often the AI judge agrees with the owner belongs to its rubric in `judge.ts`: each scoreboard column shows it for the rubric that run was judged with.",
+    "Changing the rubric changes every judge score, so judge scores under different rubrics cannot be compared.",
+    "",
+    "| Judge rubric | Runs judged with it | Verdicts on the labelled answers | Agrees with owner |",
+    "| --- | --- | --- | --- |",
+  );
+  for (const c of checked) {
+    const source = c.rejudge
+      ? `re-judged on ${c.rejudge.at.slice(0, 10)}, ${plural(c.rejudge.calls, "judge call")}, ${money(c.rejudge.cost_usd)}: ${oneLine(c.rejudge.note)}`
+      : "as judged in the run";
+    lines.push(
+      `| ${short(c.rubric_sha, run)} | ${c.runs.length === 0 ? "none" : c.runs.join(", ")} | ${source} | ${c.agree} of ${c.graded} |`,
+    );
+  }
+  lines.push("");
+
+  const focus = checked.find((c) => c.rubric_sha === run.judge_rubric_sha);
+  if (!focus) {
+    lines.push(
+      `This run's rubric (\`${run.judge_rubric_sha}\`) has not been checked against the owner's labels yet: re-judge them with \`bun run eval:marketing:rejudge\`.`,
+      "",
+    );
+  } else {
+    if (focus.agree < 0.8 * focus.graded) {
+      lines.push(
+        "That is under 8 of 10, so this run's judge scores should not be trusted on their own yet.",
+      );
+    }
+    if (focus.rejudge) {
+      lines.push(
+        "This run's rubric was checked by re-judging the saved labelled answers, with no new copy generated.",
+        "The labels came before this rubric, which may have been revised to fit them, so its figure is optimistic until answers labelled after the change confirm it.",
+      );
+    }
+    const disagreements = focus.rows.filter((row) => !row.agree);
+    if (disagreements.length > 0) {
+      lines.push("", `Disagreements with this run's rubric:`, "");
+      for (const row of disagreements) {
+        lines.push(
+          `- \`${row.case}\` trial ${row.trial}: owner ${row.owner}, judge ${row.judge}. Judge's reason: ${oneLine(row.judge_reason)}${row.note === "" ? "" : ` Note: ${oneLine(row.note)}`}`,
+        );
+      }
+    }
+    lines.push("");
+  }
+
+  const reasonFrom = focus ?? checked[checked.length - 1];
+  lines.push(
+    `| Case | Trial | Owner | ${checked.map((c) => `Judge ${short(c.rubric_sha, run)}`).join(" | ")} | Owner's reason | Judge's reason, \`${reasonFrom.rubric_sha}\` | Note |`,
+    `| --- | --- | --- | ${checked.map(() => "---").join(" | ")} | --- | --- | --- |`,
+  );
+  reasonFrom.rows.forEach((row, index) => {
+    lines.push(
+      `| ${row.case} | ${row.trial} | ${row.owner} | ${checked.map((c) => c.rows[index].judge).join(" | ")} | ${oneLine(row.owner_reason)} | ${oneLine(row.judge_reason)} | ${oneLine(row.note)} |`,
+    );
+  });
+  return lines;
+};
+
 /** report.md: the scoreboard for `run`, next to `previous` when given. */
 export const renderReport = (
   run: RunResults,
   previous: RunResults | null,
-  calibration: Agreement | null,
+  calibration: RubricCalibration[] | null,
 ): string => {
   const runs = previous ? [previous, run] : [run];
   const lines: string[] = [];
@@ -614,6 +856,7 @@ export const renderReport = (
     `- Model: \`${run.model}\`, effort \`${run.effort}\``,
     `- Prompt commit: \`${run.prompt_commit}\`${run.prompt_dirty ? " plus uncommitted edits" : ""}`,
     `- System prompt starts: "${firstSentence(run.system_prompt)}"`,
+    `- AI judge rubric: \`${run.judge_rubric_sha}\` (\`judge.ts\`)`,
     `- ${run.cases} cases x ${run.trials} trials = ${s.answers} answers${run.limit === null ? "" : ` (limited to the first ${run.limit} cases)`}`,
   );
   if (previous) {
@@ -654,13 +897,12 @@ export const renderReport = (
     `| No copy: generator error, a fail overall | generator | ${runs.map((r) => String(r.summary.generator_errors ?? 0)).join(" | ")} |`,
     `| Runner errors, left out of every rate | runner | ${runs.map((r) => String(r.summary.errors)).join(" | ")} |`,
   );
-  if (calibration && calibration.graded > 0) {
-    // The owner labels answers of one run; the other column shows a dash.
+  const checked = calibration ?? [];
+  if (checked.length > 0) {
+    // Agreement belongs to the rubric a run was judged with.
     const cell = (r: RunResults): string => {
-      const rows = calibration.rows.filter((row) => row.run === r.run);
-      return rows.length === 0
-        ? "-"
-        : `${rows.filter((row) => row.agree).length} of ${rows.length}`;
+      const found = checked.find((c) => c.rubric_sha === r.judge_rubric_sha);
+      return found ? `${found.agree} of ${found.graded}` : "not checked";
     };
     lines.push(
       `| AI judge agrees with owner | owner | ${runs.map(cell).join(" | ")} |`,
@@ -723,37 +965,8 @@ export const renderReport = (
     lines.push("");
   }
 
-  if (calibration && calibration.graded > 0) {
-    lines.push("## AI judge versus owner", "");
-    lines.push(
-      `The owner graded ${calibration.graded} answers in \`labels.jsonl\`; the AI judge agreed on ${calibration.agree}.`,
-    );
-    if (calibration.agree < 8 * (calibration.graded / 10)) {
-      lines.push(
-        "That is under 8 of 10, so the judge's scores should not be trusted on their own yet.",
-        "The rubric was not tuned to raise this figure; what each disagreement shows is a follow-up.",
-      );
-    }
-    const disagreements = calibration.rows.filter((row) => !row.agree);
-    if (disagreements.length > 0) {
-      lines.push("", "Disagreements:", "");
-      for (const row of disagreements) {
-        lines.push(
-          `- \`${row.case}\` trial ${row.trial}: owner ${row.owner}, judge ${row.judge}.${row.note === "" ? "" : ` ${oneLine(row.note)}`}`,
-        );
-      }
-    }
-    lines.push(
-      "",
-      "| Case | Trial | Owner | Judge | Agree | Owner's reason | Judge's reason | Note |",
-      "| --- | --- | --- | --- | --- | --- | --- | --- |",
-    );
-    for (const row of calibration.rows) {
-      lines.push(
-        `| ${row.case} | ${row.trial} | ${row.owner} | ${row.judge} | ${row.agree ? "yes" : "no"} | ${oneLine(row.owner_reason)} | ${oneLine(row.judge_reason)} | ${oneLine(row.note)} |`,
-      );
-    }
-    lines.push("");
+  if (checked.length > 0) {
+    lines.push(...calibrationSection(run, checked), "");
   }
 
   return lines.join("\n");

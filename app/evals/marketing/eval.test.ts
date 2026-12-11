@@ -1,16 +1,26 @@
 import { describe, expect, it } from "bun:test";
 import { getPropertyById } from "../../lib/properties";
-import { buildJudgePrompt, judgeCopy, readJudgeAnswer } from "./judge";
+import {
+  buildJudgePrompt,
+  JUDGE_RUBRIC,
+  judgeCopy,
+  readJudgeAnswer,
+} from "./judge";
 import {
   agreement,
+  calibrations,
   errorKind,
+  labelledAnswers,
   latestFullRun,
   previousComparable,
   renderReport,
   rescoreRefusal,
   rescoreRun,
   summarise,
+  withRejudge,
   type AnswerRecord,
+  type LabelRow,
+  type Rejudge,
   type RunResults,
 } from "./results";
 
@@ -22,13 +32,23 @@ describe("readJudgeAnswer", () => {
   it("passes only when faithful passes and the Spanish does not fail", () => {
     expect(
       readJudgeAnswer(
-        verdict({ faithful: "pass", natural_spanish: "pass", reason: "ok" }),
+        verdict({
+          faithful: "pass",
+          call_to_action: "n/a",
+          natural_spanish: "pass",
+          reason: "ok",
+        }),
         ["whatsapp"],
       )?.result,
     ).toBe("pass");
     expect(
       readJudgeAnswer(
-        verdict({ faithful: "pass", natural_spanish: "fail", reason: "stiff" }),
+        verdict({
+          faithful: "pass",
+          call_to_action: "pass",
+          natural_spanish: "fail",
+          reason: "stiff",
+        }),
         ["whatsapp"],
       )?.result,
     ).toBe("fail");
@@ -37,6 +57,7 @@ describe("readJudgeAnswer", () => {
         "```json\n" +
           verdict({
             faithful: "fail",
+            call_to_action: "n/a",
             natural_spanish: "n/a",
             reason: "jacuzzi",
           }) +
@@ -46,14 +67,33 @@ describe("readJudgeAnswer", () => {
     ).toEqual({
       result: "fail",
       faithful: "fail",
+      call_to_action: "n/a",
       natural_spanish: "n/a",
       why: "jacuzzi",
     });
   });
 
+  it("fails copy that skips the call to action the notes ask for", () => {
+    const grade = readJudgeAnswer(
+      verdict({
+        faithful: "pass",
+        call_to_action: "fail",
+        natural_spanish: "pass",
+        reason: "asks to book instead of checking the dates on the website",
+      }),
+      ["whatsapp"],
+    );
+    expect(grade).toMatchObject({ result: "fail", call_to_action: "fail" });
+  });
+
   it("ignores a Spanish grade when there is no WhatsApp message", () => {
     const grade = readJudgeAnswer(
-      verdict({ faithful: "pass", natural_spanish: "fail", reason: "x" }),
+      verdict({
+        faithful: "pass",
+        call_to_action: "n/a",
+        natural_spanish: "fail",
+        reason: "x",
+      }),
       ["instagram"],
     );
     expect(grade?.natural_spanish).toBe("n/a");
@@ -66,6 +106,13 @@ describe("readJudgeAnswer", () => {
       readJudgeAnswer(verdict({ faithful: "maybe", reason: "x" }), [
         "instagram",
       ]),
+    ).toBeNull();
+    // A verdict without the call to action grade is not a complete verdict.
+    expect(
+      readJudgeAnswer(
+        verdict({ faithful: "pass", natural_spanish: "pass", reason: "x" }),
+        ["whatsapp"],
+      ),
     ).toBeNull();
   });
 });
@@ -83,6 +130,22 @@ describe("buildJudgePrompt", () => {
     expect(prompt).toContain("<notes>\nFamily trip\n</notes>");
     expect(prompt).toContain("Cave apartment, 75 USDC.");
     expect(prompt).not.toContain("not requested");
+  });
+});
+
+describe("JUDGE_RUBRIC", () => {
+  it("does not read Spanish landscape words as Spain", () => {
+    expect(JUDGE_RUBRIC).toContain('"sierra"');
+    expect(JUDGE_RUBRIC).toContain("are not claims about Spain");
+  });
+
+  it("asks for the call to action the notes ask for", () => {
+    expect(JUDGE_RUBRIC).toContain("call_to_action:");
+    expect(JUDGE_RUBRIC).toContain('"call_to_action": "pass", "fail" or "n/a"');
+  });
+
+  it("has no em dash", () => {
+    expect(JUDGE_RUBRIC).not.toContain("\u2014");
   });
 });
 
@@ -270,6 +333,7 @@ describe("agreement", () => {
         },
       ],
       [baseline],
+      "j",
     );
     expect(result.graded).toBe(2);
     expect(result.agree).toBe(1);
@@ -288,10 +352,21 @@ describe("agreement", () => {
         },
       ],
       [baseline],
+      "j",
     );
     expect(result).toMatchObject({ graded: 1, agree: 0 });
     expect(result.rows[0].judge).toBe("missing");
   });
+});
+
+const label = (
+  overrides: Partial<LabelRow> & Pick<LabelRow, "case" | "label">,
+): LabelRow => ({
+  run: "baseline",
+  trial: 1,
+  reason: "",
+  note: "",
+  ...overrides,
 });
 
 describe("renderReport", () => {
@@ -304,32 +379,22 @@ describe("renderReport", () => {
       system_prompt:
         "You write short marketing copy for a rural guesthouse in the Colombian Andes. More.",
     });
-    const report = renderReport(after, before, {
-      graded: 1,
-      agree: 1,
-      rows: [
-        {
-          run: "baseline",
-          case: "c1",
-          trial: 1,
-          owner: "pass",
-          owner_reason: "",
-          note: "",
-          judge: "pass",
-          judge_reason: "ok",
-          agree: true,
-        },
-      ],
-    });
+    const report = renderReport(
+      after,
+      before,
+      calibrations([label({ case: "c1", label: "pass" })], [before, after]),
+    );
     expect(report).toContain(
       "| Check | Grader | baseline (`abc1234`) | after-fix (`def5678`) |",
     );
     expect(report).toContain(
       "| Place correct (no Spain) | code | 100% (1/1) | 100% (1/1) |",
     );
+    // Both runs were judged with rubric j, which the label checked.
     expect(report).toContain(
-      "| AI judge agrees with owner | owner | 1 of 1 | - |",
+      "| AI judge agrees with owner | owner | 1 of 1 | 1 of 1 |",
     );
+    expect(report).toContain("- AI judge rubric: `j` (`judge.ts`)");
     expect(report).toContain(
       '"You write short marketing copy for a rural guesthouse in the Colombian Andes."',
     );
@@ -338,19 +403,182 @@ describe("renderReport", () => {
 
   it("lists each disagreement with its note, and flags under 8 of 10", () => {
     const base = run({ run: "baseline" });
-    const rows = Array.from({ length: 10 }, (_, index) => ({
-      run: "baseline",
-      case: "c1",
-      trial: 1,
-      label: (index < 7 ? "pass" : "fail") as "pass" | "fail",
-      reason: "",
-      note: index === 9 ? "Rubric gap: queued as a follow-up." : "",
-    }));
-    const report = renderReport(base, null, agreement(rows, [base]));
-    expect(report).toContain("the AI judge agreed on 7.");
+    const rows = Array.from({ length: 10 }, (_, index) =>
+      label({
+        case: "c1",
+        label: index < 7 ? "pass" : "fail",
+        note: index === 9 ? "Rubric gap: queued as a follow-up." : "",
+      }),
+    );
+    const report = renderReport(base, null, calibrations(rows, [base]));
+    expect(report).toContain(
+      "| `j` (this run) | baseline | as judged in the run | 7 of 10 |",
+    );
     expect(report).toContain("That is under 8 of 10");
     expect(report).toContain(
-      "- `c1` trial 1: owner fail, judge pass. Rubric gap: queued as a follow-up.",
+      "- `c1` trial 1: owner fail, judge pass. Judge's reason: ok Note: Rubric gap: queued as a follow-up.",
+    );
+    expect(report).not.toContain("optimistic");
+  });
+});
+
+describe("re-judging the owner-labelled answers", () => {
+  const judged = (result: "pass" | "fail", why = result) => ({
+    result,
+    faithful: result,
+    natural_spanish: "n/a" as const,
+    why,
+  });
+  const answers = [
+    answer({ case: "c1" }),
+    answer({ case: "c2" }),
+    answer({
+      case: "c3",
+      grades: {
+        ...answer().grades!,
+        format: fail,
+        judge: {
+          result: "n/a",
+          faithful: "n/a",
+          natural_spanish: "n/a",
+          why: "not judged: the copy failed the format rules",
+        },
+      },
+      pass: false,
+    }),
+  ];
+  const baseline = run({
+    run: "baseline",
+    label: "baseline",
+    judge_rubric_sha: "old",
+    started_at: "2026-12-08T09:00:00.000Z",
+    answers,
+    summary: summarise(answers),
+  });
+  const labels = [
+    label({ case: "c1", label: "pass" }),
+    label({ case: "c2", label: "fail", reason: "false season" }),
+    label({ case: "c3", label: "fail" }),
+    label({ case: "c1", label: "" }),
+    label({ run: "other", case: "c1", label: "pass" }),
+  ];
+  const rejudge = (
+    at: string,
+    rubric: string,
+    verdicts: Record<string, "pass" | "fail">,
+  ): Rejudge => ({
+    at,
+    commit: "fff0000",
+    model: "claude-sonnet-4-6",
+    effort: "low",
+    judge_rubric_sha: rubric,
+    cases_sha: "c2",
+    note: "rubric: sierra, call to action; birds notes fixed.",
+    answers: Object.entries(verdicts).map(([id, result]) => ({
+      case: id,
+      trial: 1,
+      judge: { ...judged(result), call_to_action: "n/a" },
+      calls: [
+        { role: "judge", input_tokens: 1000, output_tokens: 100, ms: 900 },
+      ],
+      throttled: [],
+    })),
+  });
+  const updated = withRejudge(
+    baseline,
+    rejudge("2026-12-12T10:00:00.000Z", "new", { c1: "pass", c2: "fail" }),
+  );
+  const own = labels.filter((row) => row.run === "baseline");
+
+  it("judges only this run's labelled answers that have copy in format", () => {
+    expect(
+      labelledAnswers(baseline, labels).map((a) => `${a.case}#${a.trial}`),
+    ).toEqual(["c1#1", "c2#1"]);
+  });
+
+  it("keeps the run's own grades and figures", () => {
+    expect(updated.answers).toEqual(baseline.answers);
+    expect(updated.summary).toEqual(baseline.summary);
+    expect(updated.rejudged).toHaveLength(1);
+  });
+
+  it("scores each rubric with its own verdicts", () => {
+    // c2's answer passed the old rubric but the owner failed it.
+    expect(agreement(own, [updated], "old")).toMatchObject({
+      graded: 3,
+      agree: 1,
+    });
+    // The new rubric fails c2; c3 was never judged, which counts against it.
+    const fresh = agreement(own, [updated], "new");
+    expect(fresh).toMatchObject({ graded: 3, agree: 2 });
+    expect(fresh.rows[2]).toMatchObject({
+      judge: "missing",
+      judge_reason: "not judged with this rubric",
+    });
+  });
+
+  it("uses the latest re-judge of a rubric", () => {
+    const again = withRejudge(
+      updated,
+      rejudge("2026-12-13T10:00:00.000Z", "new", { c2: "pass" }),
+    );
+    expect(agreement(own, [again], "new").rows[1].judge).toBe("pass");
+    expect(agreement(own, [again], "new").rows[0].judge).toBe("pass");
+  });
+
+  const later = run({
+    run: "rubric-v2",
+    label: "rubric-v2",
+    judge_rubric_sha: "new",
+    cases_sha: "c2",
+    prompt_commit: "aaa1111",
+    started_at: "2026-12-12T11:00:00.000Z",
+  });
+  const checked = calibrations(own, [updated, later]);
+
+  it("lists every rubric that judged the labelled answers, oldest first", () => {
+    expect(checked.map((c) => c.rubric_sha)).toEqual(["old", "new"]);
+    expect(checked[0]).toMatchObject({ runs: ["baseline"], rejudge: null });
+    expect(checked[1]).toMatchObject({
+      runs: ["rubric-v2"],
+      agree: 2,
+      rejudge: { at: "2026-12-12T10:00:00.000Z", calls: 2, cost_usd: 0.009 },
+    });
+  });
+
+  it("reports the rubric change and the new agreement", () => {
+    const report = renderReport(later, null, checked);
+    expect(report).toContain("| AI judge agrees with owner | owner | 2 of 3 |");
+    expect(report).toContain(
+      "| `old` | baseline | as judged in the run | 1 of 3 |",
+    );
+    expect(report).toContain(
+      "| `new` (this run) | rubric-v2 | re-judged on 2026-12-12, 2 judge calls, $0.01: rubric: sierra, call to action; birds notes fixed. | 2 of 3 |",
+    );
+    expect(report).toContain(
+      "judge scores under different rubrics cannot be compared",
+    );
+    expect(report).toContain("so its figure is optimistic");
+    expect(report).toContain(
+      "| Case | Trial | Owner | Judge `old` | Judge `new` (this run) | Owner's reason | Judge's reason, `new` | Note |",
+    );
+    expect(report).toContain(
+      "| c2 | 1 | fail | pass | fail | false season | fail |  |",
+    );
+    expect(report).toContain(
+      "- `c3` trial 1: owner fail, judge missing. Judge's reason: not judged with this rubric",
+    );
+    expect(report).not.toContain("\u2014");
+  });
+
+  it("says when this run's rubric was never checked", () => {
+    const unchecked = run({ run: "x", judge_rubric_sha: "zzz" });
+    const report = renderReport(unchecked, null, checked);
+    expect(report).toContain(
+      "| AI judge agrees with owner | owner | not checked |",
+    );
+    expect(report).toContain(
+      "This run's rubric (`zzz`) has not been checked against the owner's labels yet",
     );
   });
 });

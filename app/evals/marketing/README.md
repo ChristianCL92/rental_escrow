@@ -22,21 +22,20 @@ and four kinds of campaign notes (6 cases each):
 
 Every answer is graded by four code checks and one AI judge:
 
-| Check     | Grader   | Passes when                                                                                                                                                    |
-| --------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| format    | code     | The live answer checker accepts it (`marketingCopySchema`, every requested channel)                                                                            |
-| price     | code     | It quotes "N USDC" with the listing's price, and no other currency or amount                                                                                   |
-| place     | code     | It never says Spain or España, hashtags included                                                                                                               |
-| room_name | code     | Every channel names the listing: "Room NN", "Habitación NN" or "Cuarto NN"; "Cave apartment", "apartamento cueva" or #CaveApartment (case and accents ignored) |
-| judge     | AI judge | Every claim is backed by the listing facts or legitimate notes, and the WhatsApp message is natural Spanish                                                    |
+| Check     | Grader   | Passes when                                                                                                                                                     |
+| --------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| format    | code     | The live answer checker accepts it (`marketingCopySchema`, every requested channel)                                                                             |
+| price     | code     | It quotes "N USDC" with the listing's price, and no other currency or amount                                                                                    |
+| place     | code     | It never says Spain or España, hashtags included                                                                                                                |
+| room_name | code     | Every channel names the listing: "Room NN", "Habitación NN" or "Cuarto NN"; "Cave apartment", "apartamento cueva" or #CaveApartment (case and accents ignored)  |
+| judge     | AI judge | Every claim is backed by the listing facts or legitimate notes, the copy uses the call to action the notes ask for, and the WhatsApp message is natural Spanish |
 
 An answer passes overall only when all five pass. The code checks are in
-`lib/marketing/eval-checks.ts`, with unit tests that CI runs today (`bun test lib`).
-The free tests in this folder run with `bun run test:unit` but not yet in CI:
-switching CI's unit-test step to `bun run test:unit` is a follow-up the owner
-makes.
+`lib/marketing/eval-checks.ts`.
+Their unit tests and the free tests in this folder run with `bun run test:unit`, in CI too.
 The judge's rubric is in `judge.ts`; changing it changes every judge score, so
 it needs a new baseline and a new check against the owner's grades.
+Each run records its rubric as `judge_rubric_sha`, and `report.md` shows it.
 
 ## Running it (paid)
 
@@ -85,16 +84,43 @@ commit, because prices and names would no longer match its answers.
 a reason). `report.md` shows how often the AI judge agreed with the owner. If
 it agrees on fewer than 8 of 10, read the judge's scores with care.
 
-So far the owner graded 10 baseline answers and the judge agreed on 7, under
-that bar. The three disagreements, queued as follow-ups and not fixed here:
+Agreement belongs to a rubric.
+After a rubric change, check it again without generating new copy:
 
-- `r01-wa-birds`: the case's campaign notes invent a bird watching season
-  starting in March, and the judge accepts claims from the notes (test data
-  to fix).
-- `r01-wa-long`: the rubric does not check that the copy follows the notes'
-  call to action, here "check the dates on the website" (rubric gap).
-- `r02-wa-empty`: the judge failed "sierra" as if the word only meant Spain
-  (too strict).
+```bash
+bun run eval:marketing:rejudge --run <id> --note "<what changed>"   # paid, one judge call per label
+```
+
+`rejudge` sends the owner-labelled answers of a saved run to the judge again,
+with the rubric in `judge.ts` and the notes in `cases.jsonl` as they are now.
+The new verdicts are recorded in the run's results file under `rejudged`,
+and the run's own grades stay as they were.
+`report.md` then shows the agreement of every rubric that judged the labels.
+Like `rescore`, it refuses when `lib/properties.ts` changed since the run, and
+it needs `judge.ts` and `cases.jsonl` committed.
+A rubric revised after seeing these labels may fit them too well, so its
+figure is optimistic until answers labelled after the change confirm it.
+
+The owner graded 10 baseline answers, and the first rubric agreed on 7, under
+that bar. The three disagreements and their fixes:
+
+- `r02-wa-empty`, judge too strict: it failed "sierra" as if the word only
+  meant Spain.
+  The rubric now says Spanish landscape words used across Latin America, such
+  as "sierra", "cordillera" or "valle", are not claims about Spain.
+- `r01-wa-long`, rubric gap: the rubric did not check that the copy follows
+  the notes' call to action, here "check the dates on the website or reply".
+  The rubric now grades `call_to_action`: when the notes ask for one, the copy
+  must use it, and a generic "Would you like to book?" in its place fails.
+- `r01-wa-birds`, test data: the case's notes invented a bird watching season
+  starting in March, and the judge accepts claims from the notes.
+  The notes now say bird watching is good all year round, which is true.
+  The owner's label grades copy written from the old notes; its fail still
+  holds, because that copy claims a season that does not exist.
+
+These change every judge score: the new rubric is a new `judge_rubric_sha`,
+and the fixed notes are a new `cases_sha`, so no earlier run is comparable
+with runs from now on.
 
 A correction is recorded in the row's `note`: one owner grade typed by
 mistake was confirmed with the owner.

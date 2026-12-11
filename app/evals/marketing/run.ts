@@ -18,28 +18,18 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import {
-  EFFORT,
-  generateText,
-  LlmError,
-  MODEL,
-  type GenerateTextArgs,
-} from "@/lib/llm";
+import { EFFORT, MODEL } from "@/lib/llm";
 import { getPropertyById } from "@/lib/properties";
 import { generateMarketingCopy, SYSTEM } from "@/lib/marketing/generate";
 import { extractTexts, runCodeChecks } from "@/lib/marketing/eval-checks";
-import {
-  JUDGE_RUBRIC,
-  JUDGE_SYSTEM,
-  judgeCopy,
-  type JudgeGrade,
-} from "./judge";
+import { judgeCopy, type JudgeGrade } from "./judge";
+import { describeError, MAX_CONCURRENCY, measuredCall, pool } from "./calls";
 import {
   APP_DIR,
   loadCases,
   loadRuns,
+  judgeRubricSha,
   RESULTS_DIR,
-  sha,
   writeReport,
   writeRun,
 } from "./files";
@@ -50,15 +40,11 @@ import {
   summarise,
   type AnswerRecord,
   type CallRecord,
-  type CallRole,
   type EvalCase,
   type RunResults,
   type ThrottleEvent,
 } from "./results";
 
-/** Anthropic's own limits still apply: keep at most this many calls in flight. */
-const MAX_CONCURRENCY = 3;
-const MAX_BUSY_RETRIES = 5;
 const RAW_KEEP_CHARS = 500;
 
 interface Options {
@@ -153,59 +139,6 @@ const runId = (label: string, startedAt: Date, dirs: string[]): string => {
   return id;
 };
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * One model call through lib/llm.ts, recording its tokens and time, and
- * backing off on 429 / 529 (provider rate limit or overload).
- */
-const measuredCall = async (
-  role: CallRole,
-  args: GenerateTextArgs,
-  calls: CallRecord[],
-  throttled: ThrottleEvent[],
-): Promise<string> => {
-  for (let attempt = 0; ; attempt++) {
-    const started = performance.now();
-    try {
-      return await generateText({
-        ...args,
-        onUsage: (usage) =>
-          calls.push({
-            role,
-            input_tokens: usage.inputTokens,
-            output_tokens: usage.outputTokens,
-            ms: Math.round(performance.now() - started),
-          }),
-      });
-    } catch (error) {
-      if (
-        error instanceof LlmError &&
-        error.isUpstreamBusy &&
-        attempt < MAX_BUSY_RETRIES
-      ) {
-        const wait =
-          Math.min(60_000, 2_000 * 2 ** attempt) +
-          Math.round(Math.random() * 1_000);
-        throttled.push({ role, status: error.status, wait_ms: wait });
-        process.stderr.write(
-          `  ${role} throttled (${error.status}), waiting ${Math.round(wait / 1000)} s\n`,
-        );
-        await sleep(wait);
-        continue;
-      }
-      throw error;
-    }
-  }
-};
-
-const describeError = (error: unknown): string =>
-  error instanceof LlmError
-    ? `LlmError${error.status === null ? "" : ` ${error.status}`}: ${error.message}`
-    : error instanceof Error
-      ? `${error.name}: ${error.message}`
-      : String(error);
-
 const runAnswer = async (
   evalCase: EvalCase,
   trial: number,
@@ -271,6 +204,7 @@ const runAnswer = async (
   let judge: JudgeGrade = {
     result: "n/a",
     faithful: "n/a",
+    call_to_action: "n/a",
     natural_spanish: "n/a",
     why: "not judged: the copy failed the format rules",
   };
@@ -295,25 +229,6 @@ const runAnswer = async (
     (grade) => grade.result === "pass",
   );
   return record;
-};
-
-/** Runs tasks with at most `limit` in flight, keeping their order in the output. */
-const pool = async <T>(
-  tasks: (() => Promise<T>)[],
-  limit: number,
-): Promise<T[]> => {
-  const results: T[] = new Array(tasks.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < tasks.length) {
-      const index = next++;
-      results[index] = await tasks[index]();
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(limit, tasks.length) }, worker),
-  );
-  return results;
 };
 
 const main = async () => {
@@ -388,7 +303,7 @@ const main = async () => {
     prompt_commit: git("rev-parse", "--short", "HEAD") ?? "unknown",
     prompt_dirty: dirty === null ? false : dirty !== "",
     system_prompt: SYSTEM,
-    judge_rubric_sha: sha(JUDGE_SYSTEM + JUDGE_RUBRIC),
+    judge_rubric_sha: judgeRubricSha(),
     cases_sha: casesSha,
     cases: cases.length,
     trials: options.trials,
