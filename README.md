@@ -368,8 +368,9 @@ The marketing copy generator has an eval in
 [`app/evals/marketing/`](app/evals/marketing/README.md): 24 fixed cases
 (empty, normal, long and hostile campaign notes) run 3 times each through the
 same code the route uses, graded by code checks (format, price in USDC, no
-Spain, listing name) and an AI judge (claims backed by the listing, natural
-Spanish). The owner hand-grades a sample to check the judge.
+Spain, listing name) and an AI judge (claims backed by the listing, the notes'
+call to action, natural Spanish). The owner hand-grades a sample to check the
+judge.
 
 ```bash
 cd app
@@ -378,16 +379,14 @@ bun run eval:marketing --trials 3 --label <name>   # paid: 72 answers, about $0.
 
 Paid runs happen on a developer machine with the app's key in
 `app/.env.local`, never inside an agent sandbox and never in CI; they share
-that key's bill and rate limit with the live generator. CI runs `bun test lib`
-today, which covers the graders' unit tests; switching that step to
-`bun run test:unit`, so the judge parsing and scoring tests in `app/evals/`
-run too, is a follow-up the owner makes.
+that key's bill and rate limit with the live generator. CI runs the free
+tests with `bun run test:unit`.
 
 The eval found that the prompt placed El Solar in Spain. After fixing it,
 "no Spain" went from 33% to 100% of answers and every check passing from 19%
-to 93%. The AI judge agreed with the owner on 7 of 10 hand-graded answers,
-under the 8 of 10 bar, so its scores are not yet trusted on their own. Full figures are in
-[`app/evals/marketing/report.md`](app/evals/marketing/report.md).
+to 93%. How often the AI judge agrees with the owner's hand grades is in
+[the eval's README](app/evals/marketing/README.md#checking-the-judge). Full
+figures are in [`app/evals/marketing/report.md`](app/evals/marketing/report.md).
 
 ## Demo
 

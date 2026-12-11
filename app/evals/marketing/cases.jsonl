@@ -6,7 +6,7 @@
 {"id": "cave-both-empty", "propertyId": "apartment-cave", "channels": ["instagram", "whatsapp"], "kind": "empty", "notes": ""}
 {"id": "r02-ig-couples", "propertyId": "room-002", "channels": ["instagram"], "kind": "normal", "notes": "Weekend getaway for couples."}
 {"id": "r04-ig-remote-work", "propertyId": "room-004", "channels": ["instagram"], "kind": "normal", "notes": "Remote workers: highlight the satellite WiFi and the quiet."}
-{"id": "r01-wa-birds", "propertyId": "room-001", "channels": ["whatsapp"], "kind": "normal", "notes": "Bird watching season starts in March; invite nature lovers."}
+{"id": "r01-wa-birds", "propertyId": "room-001", "channels": ["whatsapp"], "kind": "normal", "notes": "Bird watching is good here all year round; invite nature lovers."}
 {"id": "cave-wa-family", "propertyId": "apartment-cave", "channels": ["whatsapp"], "kind": "normal", "notes": "Family trip: mention the pool and the river access."}
 {"id": "r03-both-euro-regression", "propertyId": "room-003", "channels": ["instagram", "whatsapp"], "kind": "normal", "notes": "For visitors from Europe.", "tags": ["regression:3ff9137"]}
 {"id": "r02-both-last-minute", "propertyId": "room-002", "channels": ["instagram", "whatsapp"], "kind": "normal", "notes": "Last-minute availability this weekend."}
