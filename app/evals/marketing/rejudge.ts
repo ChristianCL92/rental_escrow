@@ -1,5 +1,5 @@
 /**
- * Sends the owner-labelled answers of a committed run to the AI judge again,
+ * Sends the owner-labelled answers of a saved run to the AI judge again,
  * with the rubric in judge.ts and the case notes in cases.jsonl as they are
  * now, and records the new verdicts in the run's results file. Nothing is
  * generated, and the run's own grades and figures stay as they were: the new
@@ -243,9 +243,7 @@ const main = async () => {
   const file = writeRun(updated, options.out ?? RESULTS_DIR);
   const runs = [
     updated,
-    ...loadRuns(...dirs).filter(
-      (other) => other.run !== updated.run,
-    ),
+    ...loadRuns(...dirs).filter((other) => other.run !== updated.run),
   ];
   const report = writeReport(
     latestFullRun(runs) ?? updated,

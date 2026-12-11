@@ -591,7 +591,9 @@ export const verdictUnder = (
     )
     .at(-1);
   if (rejudged) return rejudged.judge;
-  return run.judge_rubric_sha === rubric && notes(run.cases_sha) && answer.grades
+  return run.judge_rubric_sha === rubric &&
+    notes(run.cases_sha) &&
+    answer.grades
     ? answer.grades.judge
     : null;
 };

@@ -1042,13 +1042,10 @@ describe("re-judging twice into the same --out folder", () => {
     try {
       const first = withRejudge(
         committed,
-        round(
-          "2026-12-20T10:00:00.000Z",
-          [
-            [failed, "n/a"],
-            ...judged.map((a): [AnswerRecord, "pass"] => [a, "pass"]),
-          ],
-        ),
+        round("2026-12-20T10:00:00.000Z", [
+          [failed, "n/a"],
+          ...judged.map((a): [AnswerRecord, "pass"] => [a, "pass"]),
+        ]),
       );
       writeRun(first, out);
 
@@ -1071,9 +1068,9 @@ describe("re-judging twice into the same --out folder", () => {
         withoutVerdict(after2, labelled, "test-rubric", "test-cases"),
       ).toEqual([]);
       // The committed results file is untouched.
-      expect(
-        loadRuns().find((r) => r.run === committed.run)!.rejudged,
-      ).toEqual(committed.rejudged);
+      expect(loadRuns().find((r) => r.run === committed.run)!.rejudged).toEqual(
+        committed.rejudged,
+      );
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
