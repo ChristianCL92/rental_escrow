@@ -22,7 +22,12 @@ import { EFFORT, MODEL } from "@/lib/llm";
 import { getPropertyById } from "@/lib/properties";
 import { generateMarketingCopy, SYSTEM } from "@/lib/marketing/generate";
 import { extractTexts, runCodeChecks } from "@/lib/marketing/eval-checks";
-import { failedJudgeCall, judgeCopy, type JudgeGrade } from "./judge";
+import {
+  failedJudgeCall,
+  judgeCopy,
+  RAW_KEEP_CHARS,
+  type JudgeGrade,
+} from "./judge";
 import { describeError, MAX_CONCURRENCY, measuredCall, pool } from "./calls";
 import {
   APP_DIR,
@@ -44,8 +49,6 @@ import {
   type RunResults,
   type ThrottleEvent,
 } from "./results";
-
-const RAW_KEEP_CHARS = 500;
 
 interface Options {
   trials: number;

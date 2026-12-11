@@ -81,7 +81,8 @@ export const loadLabels = (): LabelRow[] => {
 
 /**
  * Every run in the committed results/ folder plus any extra folders (a run's
- * --out folder), once each.
+ * --out folder), once each. A run in an extra folder replaces the committed
+ * copy of the same run, since it is the later version.
  */
 export const loadRuns = (...extraDirs: string[]): RunResults[] => {
   const runs = new Map<string, RunResults>();
@@ -91,7 +92,7 @@ export const loadRuns = (...extraDirs: string[]): RunResults[] => {
       const run = JSON.parse(
         readFileSync(join(dir, name), "utf8"),
       ) as RunResults;
-      if (!runs.has(run.run)) runs.set(run.run, run);
+      runs.set(run.run, run);
     }
   }
   return [...runs.values()];

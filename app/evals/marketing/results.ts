@@ -466,9 +466,10 @@ export const latestFullRun = (runs: RunResults[]): RunResults | null =>
 
 /**
  * Two runs can share a scoreboard column when they ran the same cases the
- * same number of times, all of them.
+ * same number of times, all of them, with the same AI judge rubric.
  */
 export const comparable = (a: RunResults, b: RunResults): boolean =>
+  a.judge_rubric_sha === b.judge_rubric_sha &&
   a.cases_sha === b.cases_sha &&
   a.trials === b.trials &&
   a.limit === null &&
@@ -568,15 +569,21 @@ export const withRejudge = (run: RunResults, rejudge: Rejudge): RunResults => ({
 
 /**
  * The verdict of rubric `rubric` on one saved answer: the latest re-judge
- * with that rubric, else the run's own verdict when the run used it.
+ * with that rubric, else the run's own verdict when the run used it. With
+ * `casesSha`, only verdicts given with those case notes count.
  */
 export const verdictUnder = (
   run: RunResults,
   answer: AnswerRecord,
   rubric: string,
+  casesSha?: string,
 ): JudgeGrade | null => {
+  const notes = (sha: string) => casesSha === undefined || sha === casesSha;
   const rejudged = (run.rejudged ?? [])
-    .filter((rejudge) => rejudge.judge_rubric_sha === rubric)
+    .filter(
+      (rejudge) =>
+        rejudge.judge_rubric_sha === rubric && notes(rejudge.cases_sha),
+    )
     .flatMap((rejudge) => rejudge.answers)
     .filter(
       (candidate) =>
@@ -584,10 +591,26 @@ export const verdictUnder = (
     )
     .at(-1);
   if (rejudged) return rejudged.judge;
-  return run.judge_rubric_sha === rubric && answer.grades
+  return run.judge_rubric_sha === rubric && notes(run.cases_sha) && answer.grades
     ? answer.grades.judge
     : null;
 };
+
+/**
+ * The answers among `answers` that have no pass or fail verdict from rubric
+ * `rubric` with case notes `casesSha`, which a re-judge with --only-missing
+ * sends to the judge.
+ */
+export const withoutVerdict = (
+  run: RunResults,
+  answers: AnswerRecord[],
+  rubric: string,
+  casesSha: string,
+): AnswerRecord[] =>
+  answers.filter((answer) => {
+    const result = verdictUnder(run, answer, rubric, casesSha)?.result;
+    return result !== "pass" && result !== "fail";
+  });
 
 /**
  * Judge versus owner on the labelled rows, with the verdicts of rubric
@@ -905,11 +928,6 @@ export const renderReport = (
     lines.push(
       `- Compared with: \`results/${previous.run}.json\` ("${firstSentence(previous.system_prompt)}")`,
     );
-    if (previous.judge_rubric_sha !== run.judge_rubric_sha) {
-      lines.push(
-        "- The judge rubric changed between these runs, so the AI judge rows are not directly comparable.",
-      );
-    }
   }
   for (const r of runs) {
     (r.rescored ?? []).forEach((_, index) =>

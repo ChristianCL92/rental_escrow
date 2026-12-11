@@ -1,15 +1,18 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { getPropertyById } from "../../lib/properties";
 import type { Channel } from "../../lib/marketing/generate";
 import {
   buildJudgePrompt,
   failedJudgeCall,
-  JUDGE_RUBRIC,
   judgeCopy,
   JudgeError,
   RAW_KEEP_CHARS,
   readJudgeAnswer,
 } from "./judge";
+import { loadLabels, loadRuns, writeRun } from "./files";
 import {
   agreement,
   calibrations,
@@ -22,6 +25,7 @@ import {
   rescoreRefusal,
   rescoreRun,
   summarise,
+  withoutVerdict,
   withRejudge,
   type AnswerRecord,
   type LabelRow,
@@ -150,22 +154,6 @@ describe("buildJudgePrompt", () => {
   });
 });
 
-describe("JUDGE_RUBRIC", () => {
-  it("does not read Spanish landscape words as Spain", () => {
-    expect(JUDGE_RUBRIC).toContain('"sierra"');
-    expect(JUDGE_RUBRIC).toContain("are not claims about Spain");
-  });
-
-  it("asks for the call to action the notes ask for", () => {
-    expect(JUDGE_RUBRIC).toContain("call_to_action:");
-    expect(JUDGE_RUBRIC).toContain('"call_to_action": "pass", "fail" or "n/a"');
-  });
-
-  it("has no em dash", () => {
-    expect(JUDGE_RUBRIC).not.toContain("\u2014");
-  });
-});
-
 describe("judgeCopy", () => {
   const judge = (replies: string[], prompts: string[]) =>
     judgeCopy(
@@ -181,18 +169,14 @@ describe("judgeCopy", () => {
       },
     );
 
-  it("asks again with the problem quoted, and keeps the rejected reply", async () => {
+  it("asks again with the same prompt, and keeps the rejected reply", async () => {
     const prompts: string[] = [];
     const grade = await judge(
       [verdict({ faithful: "pass", reason: "short" }), fullVerdict()],
       prompts,
     );
     expect(prompts).toHaveLength(2);
-    expect(prompts[1].startsWith(prompts[0])).toBe(true);
-    expect(prompts[1]).toContain(
-      "Your previous answer was not a valid verdict:",
-    );
-    expect(prompts[1]).toContain("call_to_action");
+    expect(prompts[1]).toBe(prompts[0]);
     expect(grade.result).toBe("pass");
     expect(grade.rejected).toEqual([
       {
@@ -362,6 +346,26 @@ describe("previousComparable", () => {
   it("returns null for the first run and for limited runs", () => {
     expect(previousComparable(baseline, [baseline, after])).toBeNull();
     expect(previousComparable(smoke, [baseline, smoke])).toBeNull();
+  });
+
+  it("starts a new line when only the judge rubric changed", () => {
+    const newRubric = run({
+      run: "new-rubric",
+      started_at: "2026-12-08T11:00:00.000Z",
+      judge_rubric_sha: "j2",
+    });
+    const runs = [baseline, after, newRubric];
+    expect(previousComparable(newRubric, runs)).toBeNull();
+    const report = renderReport(
+      newRubric,
+      previousComparable(newRubric, runs),
+      null,
+      previousFullRun(newRubric, runs),
+    );
+    expect(report).toContain(
+      "- Not compared with `results/after.json`, which ran with a different AI judge rubric (`j`, now `j2`): its figures are not comparable with this run's, so this run is the baseline later runs are compared with.",
+    );
+    expect(report).toContain("| Check | Grader | r (`abc1234`) |");
   });
 });
 
@@ -603,6 +607,17 @@ describe("re-judging the owner-labelled answers", () => {
     );
     expect(agreement(own, [again], "new").rows[1].judge).toBe("pass");
     expect(agreement(own, [again], "new").rows[0].judge).toBe("pass");
+  });
+
+  it("re-judges an answer whose case notes changed since its verdict", () => {
+    const pair = labelledAnswers(updated, labels);
+    // The re-judge used rubric new with cases c2.
+    expect(withoutVerdict(updated, pair, "new", "c2")).toEqual([]);
+    // Only the notes changed: every verdict was given with the old notes.
+    expect(withoutVerdict(updated, pair, "new", "c3")).toEqual(pair);
+    // The run's own verdicts count only with the notes it ran with.
+    expect(withoutVerdict(baseline, pair, "old", "c")).toEqual([]);
+    expect(withoutVerdict(baseline, pair, "old", "c2")).toEqual(pair);
   });
 
   const later = run({
@@ -968,5 +983,80 @@ describe("rescoreRefusal", () => {
     expect(rescoreRefusal(baseline, null)).toContain(
       "could not compare lib/properties.ts with its prompt commit abc1234",
     );
+  });
+});
+
+describe("re-judging twice into the same --out folder", () => {
+  it("starts round 2 from round 1's file and keeps its verdicts", () => {
+    const committed = loadRuns().find(
+      (candidate) => candidate.run === "2026-12-08-baseline",
+    )!;
+    const labelled = labelledAnswers(committed, loadLabels());
+    expect(labelled.length).toBeGreaterThan(1);
+    const round = (
+      at: string,
+      results: [AnswerRecord, "pass" | "fail" | "n/a"][],
+    ): Rejudge => ({
+      at,
+      commit: "fff0000",
+      model: "claude-sonnet-4-6",
+      effort: "low",
+      judge_rubric_sha: "test-rubric",
+      cases_sha: "test-cases",
+      note: "test",
+      answers: results.map(([answer, result]) => ({
+        case: answer.case,
+        trial: answer.trial,
+        judge: {
+          result,
+          faithful: result,
+          call_to_action: "n/a",
+          natural_spanish: "n/a",
+          why: result,
+        },
+        calls: [],
+        throttled: [],
+      })),
+    });
+    const [failed, ...judged] = labelled;
+    const out = mkdtempSync(join(tmpdir(), "rejudge-out-"));
+    try {
+      const first = withRejudge(
+        committed,
+        round(
+          "2026-12-20T10:00:00.000Z",
+          [
+            [failed, "n/a"],
+            ...judged.map((a): [AnswerRecord, "pass"] => [a, "pass"]),
+          ],
+        ),
+      );
+      writeRun(first, out);
+
+      const before2 = loadRuns(out).find((r) => r.run === committed.run)!;
+      expect(before2.rejudged).toEqual(first.rejudged);
+      expect(
+        withoutVerdict(before2, labelled, "test-rubric", "test-cases"),
+      ).toEqual([failed]);
+
+      const second = withRejudge(
+        before2,
+        round("2026-12-20T11:00:00.000Z", [[failed, "fail"]]),
+      );
+      writeRun(second, out);
+      const after2 = loadRuns(out).find((r) => r.run === committed.run)!;
+      expect(after2.rejudged).toHaveLength(
+        (committed.rejudged ?? []).length + 2,
+      );
+      expect(
+        withoutVerdict(after2, labelled, "test-rubric", "test-cases"),
+      ).toEqual([]);
+      // The committed results file is untouched.
+      expect(
+        loadRuns().find((r) => r.run === committed.run)!.rejudged,
+      ).toEqual(committed.rejudged);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
   });
 });

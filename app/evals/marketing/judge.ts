@@ -154,20 +154,6 @@ export const readJudgeAnswer = (
   };
 };
 
-/** The second judge prompt, quoting the first reply's problem back. */
-export const buildJudgeRetryPrompt = (
-  prompt: string,
-  problem: string,
-): string =>
-  [
-    prompt,
-    "",
-    "Your previous answer was not a valid verdict:",
-    problem,
-    "",
-    "Return the corrected JSON object, with all four keys.",
-  ].join("\n");
-
 /** The judge gave no valid verdict; `rejected` holds every reply it gave. */
 export class JudgeError extends Error {
   readonly rejected: RejectedReply[];
@@ -184,9 +170,9 @@ export interface JudgeOptions {
 }
 
 /**
- * Grades one answer. If the reply is not a valid verdict, asks once more,
- * quoting the problem back; after that it throws a JudgeError, rather than
- * guess a grade. Every rejected reply is kept, so a failure can be read
+ * Grades one answer. If the reply is not a valid verdict, asks once more
+ * with the same prompt; after that it throws a JudgeError, rather than guess
+ * a grade. Every rejected reply is kept, so a failure can be read
  * without paying for the call again.
  */
 export const judgeCopy = async (
@@ -199,13 +185,7 @@ export const judgeCopy = async (
   const prompt = buildJudgePrompt(property, notes, channels, copy);
   const rejected: RejectedReply[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const raw = await generate({
-      system: JUDGE_SYSTEM,
-      prompt:
-        attempt === 1
-          ? prompt
-          : buildJudgeRetryPrompt(prompt, rejected[0].problem),
-    });
+    const raw = await generate({ system: JUDGE_SYSTEM, prompt });
     const reading = readJudgeAnswer(raw, channels);
     if (reading.ok) {
       return rejected.length === 0

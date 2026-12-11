@@ -59,7 +59,7 @@ recording each wait.
 
 It writes `results/<date>-<name>.json` (every answer, its grades, tokens,
 timings) and rewrites `report.md` for the latest full run, comparing it with
-the full run of the same cases before it. A `--limit` run leaves the report on
+the full run before it with the same cases, trials and judge rubric. A `--limit` run leaves the report on
 the latest full run. `--out <dir>` writes both to another folder instead, to keep
 the repo clean. The results files are marked as generated in the root
 `.gitattributes`, so GitHub collapses them in diffs.
@@ -99,11 +99,11 @@ and the run's own grades stay as they were.
 Like `rescore`, it refuses when `lib/properties.ts` changed since the run, and
 it needs `judge.ts` and `cases.jsonl` committed.
 With `--only-missing` it judges only the labelled answers that have no valid
-verdict from the current rubric yet, such as one whose judge call failed; the
-others keep their earlier verdicts.
+verdict from the current rubric and case notes yet, such as one whose judge
+call failed; the others keep their earlier verdicts.
 
 When a judge reply is not a valid verdict, the judge is asked once more with
-the problem quoted back.
+the same prompt.
 Every rejected reply is kept, truncated, in the answer's judge grade under
 `rejected`, so a failure can be read without paying for the call again.
 A rubric revised after seeing these labels may fit them too well, so its

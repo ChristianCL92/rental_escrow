@@ -11,18 +11,18 @@
  *   bun run eval:marketing:rejudge --run <id> --note "<what changed>" --only-missing
  *
  * --only-missing judges only the labelled answers that have no valid verdict
- * from the current rubric yet, such as one whose judge call failed in an
- * earlier re-judge; the others keep their earlier verdicts.
+ * from the current rubric and case notes yet, such as one whose judge call
+ * failed in an earlier re-judge; the others keep their earlier verdicts.
  *
  * --out writes the updated results file and report.md to another folder
  * instead of results/ and report.md here, so the re-judge can leave the repo
- * clean.
+ * clean. When that folder already holds the run, from an earlier re-judge
+ * with the same --out, the re-judge starts from it, keeping its verdicts.
  *
  * Paid: one judge call per labelled answer (two if the first reply is not a
  * valid verdict), on the ANTHROPIC_API_KEY in app/.env.local.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { EFFORT, MODEL } from "@/lib/llm";
 import { getPropertyById } from "@/lib/properties";
@@ -45,24 +45,23 @@ import {
   labelledAnswers,
   latestFullRun,
   rescoreRefusal,
-  verdictUnder,
+  withoutVerdict,
   withRejudge,
-  type AnswerRecord,
   type CallRecord,
   type RejudgedAnswer,
-  type RunResults,
   type ThrottleEvent,
 } from "./results";
 
 const USAGE = `usage: bun run eval:marketing:rejudge --run <id> --note "<what changed>" [--out <dir>] [--only-missing]
 
-  --run <id>           the committed run whose owner-labelled answers to judge
-                       again, e.g. 2026-12-08-baseline
+  --run <id>           the run whose owner-labelled answers to judge again,
+                       e.g. 2026-12-08-baseline; read from <out> when it is
+                       there, else from evals/marketing/results/
   --note <text>        what changed since they were judged, in one sentence
   --out <dir>          write the updated results file and report.md to <dir>
                        instead of evals/marketing/results/ and report.md
   --only-missing       judge only the labelled answers with no valid verdict
-                       from the current rubric yet
+                       from the current rubric and case notes yet
   --help               show this and exit, without calling the API
 
 Paid: one judge call per labelled answer, on ANTHROPIC_API_KEY, which Bun
@@ -133,13 +132,15 @@ const main = async () => {
     return;
   }
 
-  const runFile = join(RESULTS_DIR, `${options.run}.json`);
-  if (!existsSync(runFile)) {
+  const dirs = options.out ? [options.out] : [];
+  const run = loadRuns(...dirs).find(
+    (candidate) => candidate.run === options.run,
+  );
+  if (!run) {
     throw new Error(
-      `no committed run ${options.run} in evals/marketing/results/\n${USAGE}`,
+      `no run ${options.run} in evals/marketing/results/${options.out ? ` or ${options.out}` : ""}\n${USAGE}`,
     );
   }
-  const run = JSON.parse(readFileSync(runFile, "utf8")) as RunResults;
   const labels = loadLabels().filter((label) => label.run === run.run);
   const labelled = labelledAnswers(run, labels);
   if (labelled.length === 0) {
@@ -148,16 +149,13 @@ const main = async () => {
     );
   }
   const rubric = judgeRubricSha();
-  const hasVerdict = (answer: AnswerRecord): boolean => {
-    const result = verdictUnder(run, answer, rubric)?.result;
-    return result === "pass" || result === "fail";
-  };
+  const { cases, sha: casesSha } = loadCases();
   const answers = options.onlyMissing
-    ? labelled.filter((answer) => !hasVerdict(answer))
+    ? withoutVerdict(run, labelled, rubric, casesSha)
     : labelled;
   if (answers.length === 0) {
     console.log(
-      `Every labelled answer of ${run.run} already has a verdict from rubric ${rubric}: nothing to judge, no API call made.`,
+      `Every labelled answer of ${run.run} already has a verdict from rubric ${rubric} with cases ${casesSha}: nothing to judge, no API call made.`,
     );
     return;
   }
@@ -171,7 +169,6 @@ const main = async () => {
     );
   }
 
-  const { cases, sha: casesSha } = loadCases();
   const work = answers.map((answer) => {
     const evalCase = cases.find((candidate) => candidate.id === answer.case);
     const property = evalCase && getPropertyById(evalCase.propertyId);
@@ -246,7 +243,7 @@ const main = async () => {
   const file = writeRun(updated, options.out ?? RESULTS_DIR);
   const runs = [
     updated,
-    ...loadRuns(...(options.out ? [options.out] : [])).filter(
+    ...loadRuns(...dirs).filter(
       (other) => other.run !== updated.run,
     ),
   ];
