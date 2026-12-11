@@ -54,7 +54,7 @@ import {
   type ThrottleEvent,
 } from "./results";
 
-const USAGE = `usage: bun run eval:marketing:rejudge --run <id> --note "<what changed>" [--out <dir>]
+const USAGE = `usage: bun run eval:marketing:rejudge --run <id> --note "<what changed>" [--out <dir>] [--only-missing]
 
   --run <id>           the committed run whose owner-labelled answers to judge
                        again, e.g. 2026-12-08-baseline
