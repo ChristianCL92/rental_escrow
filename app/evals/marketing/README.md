@@ -52,9 +52,9 @@ bun run eval:marketing --trials 1 --limit 2 --label smoke  # 2 answers, about a 
 bun run eval:marketing --trials 3 --label <name>           # the full run: 72 answers
 ```
 
-A full run takes about 2 minutes and cost $0.41 and $0.45 in the two runs so
-far (about 81,000 input and 11,000 to 13,000 output tokens, generation and judge
-together). It keeps at most 3 calls in flight and backs off on 429 or 529,
+A full run takes about 2 minutes and cost $0.41, $0.45 and $0.47 in the three
+runs so far (about 81,000 to 94,000 input and 11,000 to 13,000 output tokens,
+generation and judge together). It keeps at most 3 calls in flight and backs off on 429 or 529,
 recording each wait.
 
 It writes `results/<date>-<name>.json` (every answer, its grades, tokens,
@@ -130,6 +130,25 @@ These change every judge score: the new rubric is a new `judge_rubric_sha`,
 and the fixed notes are a new `cases_sha`, so no earlier run is comparable
 with runs from now on.
 
+Re-judging the owner's 10 labels with the new rubric and the fixed notes
+raised the agreement from 7 of 10 to 9 of 10, over the 8 of 10 bar.
+That took two rounds on 2026-12-11: in the first, the judge's reply on
+`r01-wa-long` had every grade but an empty reason, which the eval then
+rejected, so that answer had no verdict.
+The eval now keeps a verdict with an empty reason, and the second round judged
+only that answer (12 judge calls in all, $0.04).
+The new rubric's figure is optimistic, because the rubric was revised after
+seeing these labels.
+
+Known limit, not fixed here: call to action verdicts on questions that might
+invite a reply are inconsistent.
+The long notes allow "invite people to check the dates on the website or to
+reply to the message".
+The judge passed `r01-wa-long`'s "¿Te apuntamos unos días?" (the owner graded
+it fail, the one remaining disagreement), yet failed the similar
+"¿Te apuntás?" in `2026-12-11-judge-v2` (`r02-wa-long` trial 3).
+A tighter call to action rule is a possible follow-up.
+
 A correction is recorded in the row's `note`: one owner grade typed by
 mistake was confirmed with the owner.
 
@@ -137,19 +156,31 @@ mistake was confirmed with the owner.
 
 See `report.md` for the full scoreboard, failures and cost.
 
-| Check                      | baseline (Spain prompt) | after-fix (Colombian Andes prompt) |
-| -------------------------- | ----------------------- | ---------------------------------- |
-| Place correct (no Spain)   | 33% (24/72)             | 100% (71/71)                       |
-| Price "N USDC"             | 96% (69/72)             | 100% (71/71)                       |
-| Listing name               | 90% (65/72)             | 94% (67/71)                        |
-| AI judge                   | 21% (15/72)             | 100% (71/71)                       |
-| Every check passes         | 19% (14/72)             | 93% (67/72)                        |
-| No copy (generator error)  | 0                       | 1                                  |
-| AI judge agrees with owner | 7 of 10                 | -                                  |
-| Cost                       | $0.41                   | $0.45                              |
+`judge-v2` is the baseline that later runs are compared with.
+The earlier runs used the old judge rubric and the old `r01-wa-birds` notes,
+so their AI judge and "every check passes" figures cannot be compared with
+`judge-v2`: its lower 88% is a stricter judge, not worse copy.
+
+| Check                      | baseline (Spain prompt) | after-fix (Colombian Andes prompt) | judge-v2 (new baseline, fixed judge) |
+| -------------------------- | ----------------------- | ---------------------------------- | ------------------------------------ |
+| Place correct (no Spain)   | 33% (24/72)             | 100% (71/71)                       | 100% (72/72)                         |
+| Price "N USDC"             | 96% (69/72)             | 100% (71/71)                       | 96% (69/72)                          |
+| Listing name               | 90% (65/72)             | 94% (67/71)                        | 97% (70/72)                          |
+| AI judge                   | 21% (15/72)             | 100% (71/71)                       | 92% (66/72)                          |
+| Every check passes         | 19% (14/72)             | 93% (67/72)                        | 88% (63/72)                          |
+| No copy (generator error)  | 0                       | 1                                  | 0                                    |
+| AI judge rubric            | `95523cee9458`          | `95523cee9458`                     | `49af26890328`                       |
+| AI judge agrees with owner | 7 of 10                 | 7 of 10                            | 9 of 10                              |
+| Cost                       | $0.41                   | $0.45                              | $0.47                                |
 
 Each check is rated over the answers that have copy (71 after the fix);
 "every check passes" counts an answer with no copy as a fail (out of 72).
 The after-fix no-copy answer is a two-channel request with long notes whose retry hit
 the app's 1000 output token cap (`lib/llm.ts`); a real request could fail the
 same way.
+In `judge-v2`, the judge failed 6 answers on the call to action: 5 Instagram
+captions for long notes with none, and the `r02-wa-long` case above.
+The price check failed the 3 `cave-both-empty` answers, whose Instagram
+caption leaves out "75 USDC".
+The judge calibration cost $0.51 in paid runs: $0.04 to re-judge the labels
+and $0.47 for `judge-v2`.

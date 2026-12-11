@@ -17,6 +17,7 @@ import {
   labelledAnswers,
   latestFullRun,
   previousComparable,
+  previousFullRun,
   renderReport,
   rescoreRefusal,
   rescoreRun,
@@ -647,6 +648,28 @@ describe("re-judging the owner-labelled answers", () => {
       "- `c3` trial 1: owner fail, judge missing. Judge's reason: not judged with this rubric",
     );
     expect(report).not.toContain("\u2014");
+  });
+
+  it("says why an earlier full run is not compared", () => {
+    const old = run({
+      run: "2026-12-08-after-fix",
+      started_at: "2026-12-08T08:00:00.000Z",
+    });
+    const smoke = run({
+      run: "smoke",
+      started_at: "2026-12-12T10:30:00.000Z",
+      limit: 2,
+    });
+    expect(previousFullRun(later, [old, updated, smoke, later])?.run).toBe(
+      "baseline",
+    );
+    const report = renderReport(later, null, checked, old);
+    expect(report).toContain(
+      "- Not compared with `results/2026-12-08-after-fix.json`, which ran with a different AI judge rubric (`j`, now `new`) and different cases (`c`, now `c2`): its figures are not comparable with this run's, so this run is the baseline later runs are compared with.",
+    );
+    expect(renderReport(later, old, checked, old)).not.toContain(
+      "Not compared with",
+    );
   });
 
   it("says when this run's rubric was never checked", () => {

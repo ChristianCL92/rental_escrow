@@ -14,6 +14,7 @@ import {
   caseSchema,
   labelSchema,
   previousComparable,
+  previousFullRun,
   renderReport,
   type EvalCase,
   type LabelRow,
@@ -111,6 +112,9 @@ export const writeReport = (
 ): string => {
   const previous = previousComparable(run, all);
   const calibration = calibrations(loadLabels(), all);
-  writeFileSync(file, renderReport(run, previous, calibration));
+  writeFileSync(
+    file,
+    renderReport(run, previous, calibration, previousFullRun(run, all)),
+  );
   return file;
 };

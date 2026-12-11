@@ -488,6 +488,38 @@ export const previousComparable = (
     )
     .sort((a, b) => b.started_at.localeCompare(a.started_at))[0] ?? null;
 
+/**
+ * The latest earlier full run, comparable or not: when it is not comparable,
+ * the report says why this run starts a new line of comparisons.
+ */
+export const previousFullRun = (
+  run: RunResults,
+  all: RunResults[],
+): RunResults | null =>
+  all
+    .filter(
+      (other) =>
+        other.run !== run.run &&
+        other.limit === null &&
+        other.started_at < run.started_at,
+    )
+    .sort((a, b) => b.started_at.localeCompare(a.started_at))[0] ?? null;
+
+/** What makes `earlier` not comparable with `run`, as short phrases. */
+const differences = (run: RunResults, earlier: RunResults): string[] => [
+  ...(earlier.judge_rubric_sha === run.judge_rubric_sha
+    ? []
+    : [
+        `a different AI judge rubric (\`${earlier.judge_rubric_sha}\`, now \`${run.judge_rubric_sha}\`)`,
+      ]),
+  ...(earlier.cases_sha === run.cases_sha
+    ? []
+    : [`different cases (\`${earlier.cases_sha}\`, now \`${run.cases_sha}\`)`]),
+  ...(earlier.trials === run.trials
+    ? []
+    : [`${earlier.trials} trials, now ${run.trials}`]),
+];
+
 export interface AgreementRow {
   run: string;
   case: string;
@@ -842,6 +874,8 @@ export const renderReport = (
   run: RunResults,
   previous: RunResults | null,
   calibration: RubricCalibration[] | null,
+  /** The latest earlier full run, shown only when `previous` is null. */
+  earlier: RunResults | null = null,
 ): string => {
   const runs = previous ? [previous, run] : [run];
   const lines: string[] = [];
@@ -861,6 +895,12 @@ export const renderReport = (
     `- AI judge rubric: \`${run.judge_rubric_sha}\` (\`judge.ts\`)`,
     `- ${run.cases} cases x ${run.trials} trials = ${s.answers} answers${run.limit === null ? "" : ` (limited to the first ${run.limit} cases)`}`,
   );
+  if (!previous && earlier) {
+    const why = differences(run, earlier);
+    lines.push(
+      `- Not compared with \`results/${earlier.run}.json\`${why.length === 0 ? "" : `, which ran with ${why.join(" and ")}`}: its figures are not comparable with this run's, so this run is the baseline later runs are compared with.`,
+    );
+  }
   if (previous) {
     lines.push(
       `- Compared with: \`results/${previous.run}.json\` ("${firstSentence(previous.system_prompt)}")`,

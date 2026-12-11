@@ -4438,6 +4438,37 @@
           "throttled": []
         }
       ]
+    },
+    {
+      "at": "2026-12-11T12:38:32.513Z",
+      "commit": "c8fd3e6",
+      "model": "claude-sonnet-4-6",
+      "effort": "low",
+      "judge_rubric_sha": "49af26890328",
+      "cases_sha": "48a8c96fa7ce",
+      "note": "round 2: the judge keeps verdicts with an empty reason and retries with the problem quoted",
+      "answers": [
+        {
+          "case": "r01-wa-long",
+          "trial": 1,
+          "judge": {
+            "result": "pass",
+            "faithful": "pass",
+            "call_to_action": "pass",
+            "natural_spanish": "pass",
+            "why": "(the judge gave no reason)"
+          },
+          "calls": [
+            {
+              "role": "judge",
+              "input_tokens": 1233,
+              "output_tokens": 32,
+              "ms": 1050
+            }
+          ],
+          "throttled": []
+        }
+      ]
     }
   ]
 }
